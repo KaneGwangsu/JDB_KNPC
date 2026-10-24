@@ -77,3 +77,48 @@ function rateTable(p) {
     };
   });
 }
+
+// ── 알림 ─────────────────────────────────────────────
+
+// 최근 주부터 거꾸로 센다. 집계 제외 주와 기록 없는 주는 건너뛰고, 출석을 만나면 멈춘다.
+function streakOf(records, excluded, startSunday, endSunday) {
+  var byDate = {};
+  records.forEach(function (r) { byDate[r.날짜] = r; });
+  var sundays = sundaysBetween(startSunday, endSunday);
+  var count = 0;
+  for (var i = sundays.length - 1; i >= 0; i--) {
+    var rec = byDate[sundays[i]];
+    if (isExcluded_(excluded, sundays[i]) || !rec) continue;
+    if (rec.상태 === '출석') return { 연속: count, 마지막출석: sundays[i] };
+    if (rec.상태 === '결석') count += 1;
+  }
+  return { 연속: count, 마지막출석: '' };
+}
+
+// 지금 재적인 학생 중 연속 결석이 기준 이상인 사람. 많은 순 → 반 → 이름.
+function streakAlerts(p) {
+  var recordsById = groupBy_(p.attendance, function (a) { return a.학생ID; });
+  return p.students
+    .filter(function (s) { return s.구분 === '학생' && s.상태 === '재적'; })
+    .map(function (s) {
+      var streak = streakOf(recordsById[s.학생ID] || [], p.excluded, p.startSunday, p.endSunday);
+      return { 학생ID: s.학생ID, 이름: s.이름, 반: s.반, 연속: streak.연속, 마지막출석: streak.마지막출석 };
+    })
+    .filter(function (a) { return a.연속 >= p.threshold; })
+    .sort(function (a, b) { return (b.연속 - a.연속) || compareText_(a.반, b.반) || compareText_(a.이름, b.이름); });
+}
+
+// 지금 새친구반인 학생 중, 새친구반으로 출석한 횟수(집계 제외 주 뺌)가 기준 이상인 사람.
+function promotionCandidates(p) {
+  var counts = {};
+  p.attendance.forEach(function (a) {
+    if (a.반 === NEWCOMER_CLASS && a.상태 === '출석' && !isExcluded_(p.excluded, a.날짜)) {
+      counts[a.학생ID] = (counts[a.학생ID] || 0) + 1;
+    }
+  });
+  return p.students
+    .filter(function (s) { return s.반 === NEWCOMER_CLASS && ACTIVE_STATUSES.indexOf(s.상태) >= 0; })
+    .map(function (s) { return { 학생ID: s.학생ID, 이름: s.이름, 학년: s.학년, 출석: counts[s.학생ID] || 0 }; })
+    .filter(function (c) { return c.출석 >= p.threshold; })
+    .sort(function (a, b) { return (b.출석 - a.출석) || compareText_(a.이름, b.이름); });
+}
