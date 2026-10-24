@@ -1,0 +1,101 @@
+// 시트 준비, 명단 가져오기, 테스트 데이터 넣기. 시트 메뉴 "출석부"에서 부른다.
+
+var TEST_DATA_SEED = 20261024;
+
+// 명단 줄로 반·학생·변경이력을 새로 채우고 출석 기록을 비운다. 집계제외주는 그대로 둔다.
+function importRoster(rows) {
+  return withLock(function () {
+    var start = readSettings().시작주일;
+    var built = buildRoster(rows, start, nowStamp());
+    if (built.errors.length) return { errors: built.errors, students: 0, classes: 0 };
+    if (!isSundayKey(start)) {
+      return { errors: ['설정 탭의 시작주일을 주일 날짜(예: 2026-01-04)로 적어 주세요'], students: 0, classes: 0 };
+    }
+    replaceRows('반', built.classes);
+    replaceRows('학생', built.students);
+    replaceRows('변경이력', built.history);
+    replaceRows('출석', []);
+    return { errors: [], students: built.students.length, classes: built.classes.length };
+  });
+}
+
+// 오늘 기준 지난 8주의 가짜 데이터로 모든 탭을 덮어쓴다.
+function loadTestData() {
+  return withLock(function () {
+    var d = buildTestData(defaultSunday(todayKey()), 8, TEST_DATA_SEED);
+    writeSettings(d.settings);
+    replaceRows('반', d.classes);
+    replaceRows('학생', d.students);
+    replaceRows('변경이력', d.history);
+    replaceRows('출석', d.attendance);
+    replaceRows('집계제외주', d.excluded);
+    return { students: d.students.length, attendance: d.attendance.length };
+  });
+}
+
+// 없는 탭만 만들고 열 이름을 쓴다. 이미 있는 데이터는 건드리지 않는다. 알릴 말을 돌려준다.
+function setupSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone('Asia/Seoul');
+  Object.keys(TABLES).forEach(function (name) {
+    if (ss.getSheetByName(name)) return;
+    var sheet = ss.insertSheet(name);
+    var headers = TABLES[name];
+    sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('@');
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  });
+  ['시트1', 'Sheet1'].forEach(function (name) {
+    var sheet = ss.getSheetByName(name);
+    if (sheet && sheet.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sheet);
+  });
+  if (readTable('설정').length === 0) {
+    var year = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy');
+    writeSettings({ 학년도: year, 시작주일: sundaysBetween(year + '-01-01', year + '-01-07')[0], 연속결석기준: 3, 등반기준: 3 });
+  }
+  var warnings = [];
+  if (Session.getScriptTimeZone() !== 'Asia/Seoul') {
+    warnings.push('Apps Script 프로젝트 설정에서 시간대를 서울로 바꿔 주세요.');
+  }
+  return warnings;
+}
+
+function errorSummary_(errors) {
+  var shown = errors.slice(0, 10).join('\n');
+  return errors.length > 10 ? shown + '\n외 ' + (errors.length - 10) + '개' : shown;
+}
+
+function menuSetup() {
+  var warnings = setupSheets();
+  SpreadsheetApp.getUi().alert(['시트 준비가 끝났어요.'].concat(warnings).join('\n\n'));
+}
+
+function menuImportRoster() {
+  var ui = SpreadsheetApp.getUi();
+  var headerErrors = validateRosterHeader(readHeader('명단붙여넣기'));
+  if (headerErrors.length) {
+    ui.alert(errorSummary_(headerErrors));
+    return;
+  }
+  var count = readTable('출석').length;
+  var answer = ui.alert('명단 가져오기',
+    '학생·반·출석·변경이력 탭을 비우고 새 명단을 넣어요. 출석 기록 ' + count + '줄도 지워져요. 계속할까요?',
+    ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+  var result = importRoster(readTable('명단붙여넣기'));
+  if (result.errors.length) {
+    ui.alert(errorSummary_(result.errors));
+    return;
+  }
+  ui.alert('명단을 넣었어요: ' + result.students + '명, 반 ' + result.classes + '개');
+}
+
+function menuLoadTestData() {
+  var ui = SpreadsheetApp.getUi();
+  var answer = ui.alert('테스트 데이터 만들기',
+    '테스트 데이터로 모든 탭을 덮어써요. 진짜 명단이 있다면 지워져요. 계속할까요?',
+    ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+  var result = loadTestData();
+  ui.alert('테스트 데이터를 넣었어요: ' + result.students + '명, 출석 ' + result.attendance + '줄');
+}

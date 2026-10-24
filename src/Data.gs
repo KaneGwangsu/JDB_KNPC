@@ -1,0 +1,134 @@
+// 시트 읽기·쓰기. 다른 파일은 여기 있는 함수만 쓴다.
+// 실제로는 구글 시트를 쓰고, 테스트와 화면 미리보기에서는 가짜 저장소(dev/fake-data.js)를 끼운다.
+
+var DB_BACKEND = null;
+var LOCK_BUSY_MESSAGE = '다른 선생님이 저장 중이에요. 잠시 후 다시 눌러 주세요.';
+var SETTING_ORDER = ['학년도', '시작주일', '연속결석기준', '등반기준'];
+
+function backend_() {
+  if (!DB_BACKEND) DB_BACKEND = createSheetBackend_();
+  return DB_BACKEND;
+}
+
+function readTable(name) { return backend_().readTable(name); }
+function readHeader(name) { return backend_().readHeader(name); }
+function appendRows(name, records) { return backend_().appendRows(name, records); }
+function updateRows(name, records) { return backend_().updateRows(name, records); }
+function deleteRows(name, rowNumbers) { return backend_().deleteRows(name, rowNumbers); }
+function replaceRows(name, records) { return backend_().replaceRows(name, records); }
+function withLock(fn) { return backend_().withLock(fn); }
+function todayKey() { return backend_().todayKey(); }
+function nowStamp() { return backend_().nowStamp(); }
+
+function readSettings() {
+  var values = {};
+  readTable('설정').forEach(function (r) { values[r.항목] = r.값; });
+  return {
+    학년도: values.학년도 || '',
+    시작주일: values.시작주일 || '',
+    연속결석기준: Number(values.연속결석기준) || 3,
+    등반기준: Number(values.등반기준) || 3,
+  };
+}
+
+function writeSettings(values) {
+  var rows = readTable('설정').map(function (r) { return { 항목: r.항목, 값: r.값 }; });
+  Object.keys(values).forEach(function (key) {
+    var row = rows.find(function (r) { return r.항목 === key; });
+    if (row) row.값 = String(values[key]);
+    else rows.push({ 항목: key, 값: String(values[key]) });
+  });
+  var rank = function (row, i) {
+    var at = SETTING_ORDER.indexOf(row.항목);
+    return (at < 0 ? SETTING_ORDER.length : at) * 1000 + i;
+  };
+  var ranked = rows.map(function (row, i) { return { row: row, rank: rank(row, i) }; });
+  ranked.sort(function (a, b) { return a.rank - b.rank; });
+  replaceRows('설정', ranked.map(function (x) { return x.row; }));
+}
+
+// 구글 시트 저장소. 값은 모두 글자로 쓰고, 셀 서식도 글자(@)로 맞춰 날짜 자동 변환을 막는다.
+function createSheetBackend_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  function sheetOf(name) {
+    var sheet = ss.getSheetByName(name);
+    if (!sheet) throw new Error("'" + name + "' 탭이 없어요. 시트 메뉴에서 \"출석부 → 시트 처음 만들기\"를 눌러 주세요.");
+    return sheet;
+  }
+  function headerOf(sheet) {
+    var lastCol = sheet.getLastColumn();
+    if (lastCol === 0) return [];
+    return sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(normalizeCell);
+  }
+  function toRow(headers, record) {
+    return headers.map(function (h) {
+      var v = record[h];
+      return v === undefined || v === null ? '' : String(v);
+    });
+  }
+  function readTable(name) {
+    var values = sheetOf(name).getDataRange().getValues();
+    if (values.length < 2) return [];
+    var headers = values[0].map(normalizeCell);
+    var out = [];
+    for (var i = 1; i < values.length; i++) {
+      var rec = { _row: i + 1 };
+      var empty = true;
+      headers.forEach(function (h, c) {
+        if (!h) return;
+        var v = normalizeCell(values[i][c]);
+        if (v !== '') empty = false;
+        rec[h] = v;
+      });
+      if (!empty) out.push(rec);
+    }
+    return out;
+  }
+  function appendRows(name, records) {
+    if (!records.length) return;
+    var sheet = sheetOf(name);
+    var headers = headerOf(sheet);
+    sheet.getRange(sheet.getLastRow() + 1, 1, records.length, headers.length)
+      .setNumberFormat('@')
+      .setValues(records.map(function (r) { return toRow(headers, r); }));
+  }
+  function updateRows(name, records) {
+    var sheet = sheetOf(name);
+    var headers = headerOf(sheet);
+    records.forEach(function (r) {
+      sheet.getRange(r._row, 1, 1, headers.length).setNumberFormat('@').setValues([toRow(headers, r)]);
+    });
+  }
+  function deleteRows(name, rowNumbers) {
+    var sheet = sheetOf(name);
+    rowNumbers.slice().sort(function (a, b) { return b - a; }).forEach(function (n) { sheet.deleteRow(n); });
+  }
+  function replaceRows(name, records) {
+    var sheet = sheetOf(name);
+    var lastRow = sheet.getLastRow();
+    if (lastRow > 1) sheet.getRange(2, 1, lastRow - 1, sheet.getMaxColumns()).clearContent();
+    appendRows(name, records);
+  }
+  function withLock(fn) {
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(20000)) throw new Error(LOCK_BUSY_MESSAGE);
+    try {
+      return fn();
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  return {
+    readTable: readTable,
+    readHeader: function (name) { return headerOf(sheetOf(name)); },
+    appendRows: appendRows,
+    updateRows: updateRows,
+    deleteRows: deleteRows,
+    replaceRows: replaceRows,
+    withLock: withLock,
+    todayKey: function () { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'); },
+    nowStamp: function () { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'); },
+  };
+}
