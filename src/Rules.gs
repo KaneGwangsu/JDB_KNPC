@@ -257,3 +257,64 @@ function addDisplayNames(members) {
     return Object.assign({}, m, { 표시이름: label });
   });
 }
+
+// ── 저장 ─────────────────────────────────────────────
+
+var MAX_REASON = 100;
+var ATTENDANCE_STATUSES = ['출석', '결석'];
+
+function validateSunday(dateKey, startSunday, todayKey) {
+  if (!isSundayKey(dateKey)) return '주일 날짜가 아니에요';
+  if (dateKey < startSunday) return '학년도 시작(' + startSunday + ') 전 날짜예요';
+  if (dateKey > defaultSunday(todayKey)) return '아직 오지 않은 주일이에요';
+  return null;
+}
+
+// 화면이 보낸 반 명단 전체의 상태를 기존 기록과 비교해, 바뀐 줄만 쓰기·고치기·지우기로 나눈다.
+// 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.
+function planSave(p) {
+  var rosterById = {};
+  p.roster.forEach(function (m) { rosterById[m.학생ID] = m; });
+  var existingById = {};
+  p.existing.forEach(function (a) { existingById[a.학생ID] = a; });
+
+  var errors = [];
+  var changes = [];
+  p.entries.forEach(function (e) {
+    var m = rosterById[e.학생ID];
+    if (!m) { errors.push('명단에 없는 학생이 있어요 (' + e.학생ID + ')'); return; }
+    var status = e.상태 || '';
+    if (status !== '' && ATTENDANCE_STATUSES.indexOf(status) < 0) {
+      errors.push('출석 상태 값이 잘못됐어요 (' + e.학생ID + ')');
+      return;
+    }
+    var reason = status === '결석' ? normalizeCell(e.사유) : '';
+    if (reason.length > MAX_REASON) {
+      errors.push('사유는 ' + MAX_REASON + '자까지 쓸 수 있어요 (' + m.이름 + ')');
+      return;
+    }
+    changes.push({ member: m, status: status, reason: reason });
+  });
+  if (errors.length) return { errors: errors, inserts: [], updates: [], deletes: [], saved: 0 };
+
+  var plan = { errors: [], inserts: [], updates: [], deletes: [], saved: 0 };
+  changes.forEach(function (c) {
+    var old = existingById[c.member.학생ID];
+    if (c.status === '') {
+      if (old) plan.deletes.push(old._row);
+      return;
+    }
+    plan.saved += 1;
+    if (old) {
+      if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== c.reason) {
+        plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: c.reason, 저장시각: p.savedAt }));
+      }
+      return;
+    }
+    plan.inserts.push({
+      날짜: p.dateKey, 학생ID: c.member.학생ID, 이름: c.member.이름, 반: p.classKey,
+      구분: c.member.구분, 상태: c.status, 사유: c.reason, 저장시각: p.savedAt,
+    });
+  });
+  return plan;
+}
