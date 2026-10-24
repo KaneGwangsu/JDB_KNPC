@@ -271,7 +271,8 @@ function validateSunday(dateKey, startSunday, todayKey) {
 }
 
 // 화면이 보낸 반 명단 전체의 상태를 기존 기록과 비교해, 바뀐 줄만 새로 쓰기·고치기로 나눈다.
-// 미입력으로 보낸 학생은 결석으로 저장한다. 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.
+// 미입력으로 보낸 학생은 결석으로 저장한다. 단, 그날 다른 반에 기록이 있는 학생을 미입력으로 보내면
+// 이 반 선생님이 손대지 않은 것이므로 그 기록을 그대로 둔다. 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.
 function planSave(p) {
   var rosterById = {};
   p.roster.forEach(function (m) { rosterById[m.학생ID] = m; });
@@ -294,13 +295,15 @@ function planSave(p) {
       errors.push('사유는 ' + MAX_REASON + '자까지 쓸 수 있어요 (' + m.이름 + ')');
       return;
     }
-    changes.push({ member: m, status: status, reason: reason });
+    changes.push({ member: m, status: status, reason: reason, unmarked: asked === '' });
   });
   if (errors.length) return { errors: errors, inserts: [], updates: [], saved: 0 };
 
-  var plan = { errors: [], inserts: [], updates: [], saved: changes.length };
+  var plan = { errors: [], inserts: [], updates: [], saved: 0 };
   changes.forEach(function (c) {
     var old = existingById[c.member.학생ID];
+    if (old && c.unmarked && old.반 !== p.classKey) return;
+    plan.saved += 1;
     if (old) {
       if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== c.reason) {
         plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: c.reason, 저장시각: p.savedAt }));

@@ -2,7 +2,7 @@
 // 돌려주는 값에는 글자·숫자·불리언·배열·객체만 담는다 (Date 금지).
 
 function sortedClasses_() {
-  return readTable('반')
+  return readTable_('반')
     .map(function (c) { return { c: c, order: Number(c.순서) || 0 }; })
     .sort(function (a, b) { return a.order - b.order; })
     .map(function (x) {
@@ -11,7 +11,7 @@ function sortedClasses_() {
 }
 
 function excludedWeeks_() {
-  return readTable('집계제외주').map(function (r) { return { 날짜: r.날짜, 사유: r.사유 }; });
+  return readTable_('집계제외주').map(function (r) { return { 날짜: r.날짜, 사유: r.사유 }; });
 }
 
 function findClass_(classKey) {
@@ -21,17 +21,17 @@ function findClass_(classKey) {
 }
 
 function checkSunday_(dateKey) {
-  var problem = validateSunday(dateKey, readSettings().시작주일, todayKey());
+  var problem = validateSunday(dateKey, readSettings_().시작주일, todayKey_());
   if (problem) throw new Error(problem);
 }
 
 function rosterData_() {
-  return { students: readTable('학생'), history: readTable('변경이력'), attendance: readTable('출석') };
+  return { students: readTable_('학생'), history: readTable_('변경이력'), attendance: readTable_('출석') };
 }
 
 function getAppInfo() {
-  var settings = readSettings();
-  var sunday = defaultSunday(todayKey());
+  var settings = readSettings_();
+  var sunday = defaultSunday(todayKey_());
   return {
     학년도: settings.학년도,
     시작주일: settings.시작주일,
@@ -57,11 +57,11 @@ function getClassSheet(classKey, dateKey) {
 
 // 잠금 안에서 표를 새로 읽어, 두 휴대폰이 같은 반을 저장해도 한 학생의 한 주일은 한 줄로 남게 한다.
 function saveClassSheet(classKey, dateKey, entries) {
-  return withLock(function () {
+  return withLock_(function () {
     findClass_(classKey);
     checkSunday_(dateKey);
     var data = rosterData_();
-    var savedAt = nowStamp();
+    var savedAt = nowStamp_();
     var plan = planSave({
       dateKey: dateKey,
       classKey: classKey,
@@ -71,8 +71,8 @@ function saveClassSheet(classKey, dateKey, entries) {
       savedAt: savedAt,
     });
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
-    if (plan.updates.length) updateRows('출석', plan.updates);
-    if (plan.inserts.length) appendRows('출석', plan.inserts);
+    if (plan.updates.length) updateRows_('출석', plan.updates);
+    if (plan.inserts.length) appendRows_('출석', plan.inserts);
     return { saved: plan.saved, savedAt: savedAt };
   });
 }

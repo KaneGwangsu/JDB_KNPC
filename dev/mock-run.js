@@ -18,7 +18,7 @@
   } catch (e) { saved = null; }
   var fresh = !saved || saved.today !== today;
   DB_BACKEND = createFakeBackend(fresh ? {} : saved.tables, { today: today, now: formatTimestamp(now) });
-  if (fresh) loadTestData();
+  if (fresh) loadTestData_();
 
   function persist() {
     try {
@@ -38,6 +38,8 @@
           var args = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments)));
           setTimeout(function () {
             try {
+              // 실제 Apps Script처럼 이름이 _로 끝나는 함수는 화면에서 부를 수 없다.
+              if (/_$/.test(name) || typeof window[name] !== 'function') throw new Error('Script function not found: ' + name);
               if (name === failName) throw new Error('NetworkError: Connection failure due to HTTP 0');
               var result = window[name].apply(null, args);
               persist();

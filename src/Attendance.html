@@ -4,6 +4,12 @@
 
 var LAST_CLASS_KEY = 'attendance.lastClass';
 var GRADE_GROUPS = ['1학년', '2학년', '3학년'];
+var REFRESH_AFTER_MS = 3 * 60 * 60 * 1000;
+
+// 휴대폰은 지난주에 열어 둔 탭을 새로고침 없이 다시 보여 준다. 오래 가려져 있다 돌아오면 날짜부터 새로 받는다.
+function shouldRefresh(hiddenAt, now, dirty) {
+  return !dirty && hiddenAt !== null && now - hiddenAt >= REFRESH_AFTER_MS;
+}
 
 function groupClasses(classes) {
   var groups = GRADE_GROUPS.map(function (g) { return { title: g, items: [] }; });
@@ -294,6 +300,12 @@ var AttendanceView = (function () {
       if (!dirty()) return;
       event.preventDefault();
       event.returnValue = '';
+    });
+    var hiddenAt = null;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (shouldRefresh(hiddenAt, Date.now(), dirty())) start();
+      hiddenAt = null;
     });
   }
 

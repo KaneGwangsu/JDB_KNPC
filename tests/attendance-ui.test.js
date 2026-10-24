@@ -36,6 +36,15 @@ test('isDirty와 toEntries', () => {
   assert.equal(V.isDirty([m('S1', ''), m('S2', '결석', '감기')], snap), true);
   assert.deepEqual(plain(V.toEntries(snap)), [{ 학생ID: 'S1', 상태: '출석', 사유: '' }, { 학생ID: 'S2', 상태: '결석', 사유: '감기' }]);
 });
+test('shouldRefresh: 3시간 넘게 가려져 있었고 저장 안 한 내용이 없을 때만 새로 불러온다', () => {
+  const t = Date.UTC(2026, 9, 18, 3, 0);
+  const H = 60 * 60 * 1000;
+  assert.equal(V.shouldRefresh(t, t + 3 * H + 60000, false), true);
+  assert.equal(V.shouldRefresh(t, t + 7 * 24 * H, false), true);
+  assert.equal(V.shouldRefresh(t, t + 3 * H - 60000, false), false);
+  assert.equal(V.shouldRefresh(t, t + 7 * 24 * H, true), false);
+  assert.equal(V.shouldRefresh(null, t, false), false);
+});
 test('정해진 문구', () => {
   assert.equal(V.savedMessage('1학년 1반', '2026-10-25', 6), '저장됐어요 · 1학년 1반 · 10월 25일 · 6명');
   assert.equal(V.pendingMessage(2), '2명이 아직 미입력이에요. 결석으로 저장할까요?');

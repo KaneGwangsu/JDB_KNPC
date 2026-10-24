@@ -27,6 +27,13 @@ test('미입력으로 보낸 학생은 결석으로 저장한다', () => {
   assert.deepEqual(p.inserts.map(i => [i.학생ID, i.상태, i.사유]), [['S3', '결석', '']]);
   assert.equal(p.saved, 2);
 });
+test('다른 반에 기록이 있는 학생을 미입력으로 보내면 그 기록을 건드리지 않는다', () => {
+  const other = [Object.assign(rec(7, 'S3', '신채진', '출석', ''), { 반: '1학년 2반' })];
+  const skip = plain(R.planSave({ dateKey: D, classKey: C, roster, existing: other, entries: [{ 학생ID: 'S3', 상태: '', 사유: '' }], savedAt: AT }));
+  assert.deepEqual([skip.inserts, skip.updates, skip.saved], [[], [], 0]);
+  const marked = plain(R.planSave({ dateKey: D, classKey: C, roster, existing: other, entries: [{ 학생ID: 'S3', 상태: '결석', 사유: '' }], savedAt: AT }));
+  assert.deepEqual(marked.updates.map(u => [u._row, u.반, u.상태]), [[7, C, '결석']]);
+});
 test('같은 내용을 다시 저장하면 바뀌는 것이 없다', () => {
   const p = plan([{ 학생ID: 'S1', 상태: '출석', 사유: '' }, { 학생ID: 'S2', 상태: '결석', 사유: '감기' }]);
   assert.deepEqual([p.inserts, p.updates], [[], []]);

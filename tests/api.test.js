@@ -7,10 +7,10 @@ const W8 = '2026-10-18';
 function fresh() {
   const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Api.gs', 'dev/fake-data.js']);
   ctx.DB_BACKEND = ctx.createFakeBackend({}, { today: '2026-10-24', now: '2026-10-24 15:00' });
-  ctx.loadTestData();
+  ctx.loadTestData_();
   return ctx;
 }
-const rowsOf = (ctx, 반, 날짜) => ctx.readTable('출석').filter(a => a.반 === 반 && a.날짜 === 날짜);
+const rowsOf = (ctx, 반, 날짜) => ctx.readTable_('출석').filter(a => a.반 === 반 && a.날짜 === 날짜);
 
 test('getAppInfo', () => {
   const p = plain(fresh().getAppInfo());
@@ -62,9 +62,9 @@ test('saveClassSheet: 두 번 저장해도 줄이 늘지 않는다', () => {
 });
 test('saveClassSheet: 잘못된 값과 잠금 대기 초과', () => {
   const ctx = fresh();
-  const before = ctx.readTable('출석').length;
+  const before = ctx.readTable_('출석').length;
   assert.throws(() => ctx.saveClassSheet('1학년 1반', W8, [{ 학생ID: 'S9999', 상태: '출석', 사유: '' }]), /명단에 없는 학생이 있어요 \(S9999\)/);
-  assert.equal(ctx.readTable('출석').length, before);
+  assert.equal(ctx.readTable_('출석').length, before);
   ctx.DB_BACKEND.lockBusy = true;
   assert.throws(() => ctx.saveClassSheet('1학년 1반', W8, []), { message: '다른 선생님이 저장 중이에요. 잠시 후 다시 눌러 주세요.' });
 });

@@ -1,5 +1,6 @@
 // 시트 읽기·쓰기. 다른 파일은 여기 있는 함수만 쓴다.
 // 실제로는 구글 시트를 쓰고, 테스트와 화면 미리보기에서는 가짜 저장소(dev/fake-data.js)를 끼운다.
+// 함수 이름 끝의 _는 웹 화면(google.script.run)에서 부를 수 없게 막는 표시다. 지우지 말 것.
 
 var DB_BACKEND = null;
 var LOCK_BUSY_MESSAGE = '다른 선생님이 저장 중이에요. 잠시 후 다시 눌러 주세요.';
@@ -10,19 +11,19 @@ function backend_() {
   return DB_BACKEND;
 }
 
-function readTable(name) { return backend_().readTable(name); }
-function readHeader(name) { return backend_().readHeader(name); }
-function appendRows(name, records) { return backend_().appendRows(name, records); }
-function updateRows(name, records) { return backend_().updateRows(name, records); }
-function deleteRows(name, rowNumbers) { return backend_().deleteRows(name, rowNumbers); }
-function replaceRows(name, records) { return backend_().replaceRows(name, records); }
-function withLock(fn) { return backend_().withLock(fn); }
-function todayKey() { return backend_().todayKey(); }
-function nowStamp() { return backend_().nowStamp(); }
+function readTable_(name) { return backend_().readTable(name); }
+function readHeader_(name) { return backend_().readHeader(name); }
+function appendRows_(name, records) { return backend_().appendRows(name, records); }
+function updateRows_(name, records) { return backend_().updateRows(name, records); }
+function deleteRows_(name, rowNumbers) { return backend_().deleteRows(name, rowNumbers); }
+function replaceRows_(name, records) { return backend_().replaceRows(name, records); }
+function withLock_(fn) { return backend_().withLock(fn); }
+function todayKey_() { return backend_().todayKey(); }
+function nowStamp_() { return backend_().nowStamp(); }
 
-function readSettings() {
+function readSettings_() {
   var values = {};
-  readTable('설정').forEach(function (r) { values[r.항목] = r.값; });
+  readTable_('설정').forEach(function (r) { values[r.항목] = r.값; });
   return {
     학년도: values.학년도 || '',
     시작주일: values.시작주일 || '',
@@ -31,8 +32,8 @@ function readSettings() {
   };
 }
 
-function writeSettings(values) {
-  var rows = readTable('설정').map(function (r) { return { 항목: r.항목, 값: r.값 }; });
+function writeSettings_(values) {
+  var rows = readTable_('설정').map(function (r) { return { 항목: r.항목, 값: r.값 }; });
   Object.keys(values).forEach(function (key) {
     var row = rows.find(function (r) { return r.항목 === key; });
     if (row) row.값 = String(values[key]);
@@ -44,10 +45,11 @@ function writeSettings(values) {
   };
   var ranked = rows.map(function (row, i) { return { row: row, rank: rank(row, i) }; });
   ranked.sort(function (a, b) { return a.rank - b.rank; });
-  replaceRows('설정', ranked.map(function (x) { return x.row; }));
+  replaceRows_('설정', ranked.map(function (x) { return x.row; }));
 }
 
 // 구글 시트 저장소. 값은 모두 글자로 쓰고, 셀 서식도 글자(@)로 맞춰 날짜 자동 변환을 막는다.
+// =로 시작하는 값은 앞에 '를 붙여 수식으로 실행되지 않게 한다 (시트에는 '가 보이지 않음).
 function createSheetBackend_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
@@ -64,7 +66,8 @@ function createSheetBackend_() {
   function toRow(headers, record) {
     return headers.map(function (h) {
       var v = record[h];
-      return v === undefined || v === null ? '' : String(v);
+      var text = v === undefined || v === null ? '' : String(v);
+      return text.charAt(0) === '=' ? "'" + text : text;
     });
   }
   function readTable(name) {
@@ -116,6 +119,8 @@ function createSheetBackend_() {
     try {
       return fn();
     } finally {
+      // 시트 쓰기는 모아 두었다가 나중에 반영되므로, 다음 저장이 읽기 전에 모두 내보낸다.
+      SpreadsheetApp.flush();
       lock.releaseLock();
     }
   }

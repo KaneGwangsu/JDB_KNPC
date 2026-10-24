@@ -20,9 +20,10 @@ function scriptsOf(file, text) {
   return blocks;
 }
 
-function load(files) {
+// globals: Apps Script 서비스 흉내(SpreadsheetApp 등)를 넣을 때 쓴다.
+function load(files, globals) {
   const memory = {};
-  const ctx = vm.createContext({
+  const ctx = vm.createContext(Object.assign({
     console,
     setTimeout,
     clearTimeout,
@@ -33,7 +34,7 @@ function load(files) {
       setItem(k, v) { memory[k] = String(v); },
       removeItem(k) { delete memory[k]; },
     },
-  });
+  }, globals || {}));
   for (const file of files) {
     const full = path.join(ROOT, file);
     const text = fs.readFileSync(full, 'utf8');
