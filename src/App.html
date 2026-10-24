@@ -1,0 +1,120 @@
+<script>
+// 화면 공통 함수. 최상위에서는 함수만 정의하고 화면 요소는 건드리지 않는다.
+
+var SERVER_TIMEOUT_MS = 30000;
+var OFFLINE_MESSAGE = '인터넷 연결을 확인해 주세요';
+var SAVED_SHOW_MS = 2000;
+var CHECK_ICON = '<svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function esc(text) {
+  var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(text === null || text === undefined ? '' : text).replace(/[&<>"']/g, function (ch) { return map[ch]; });
+}
+
+function formatShortDate(key) {
+  var parts = key.split('-');
+  return Number(parts[1]) + '월 ' + Number(parts[2]) + '일';
+}
+
+function formatSundayLabel(key) {
+  return formatShortDate(key) + ' (주일)';
+}
+
+// 서버 오류 앞에 붙는 "Error: " 같은 말을 지우고, 연결 끊김은 알기 쉬운 문구로 바꾼다.
+function cleanErrorMessage(message) {
+  var text = String(message || '');
+  if (/NetworkError|HTTP 0|Failed to fetch/i.test(text)) return OFFLINE_MESSAGE;
+  return text.replace(/^(Error|Exception|ScriptError|TypeError):\s*/, '');
+}
+
+function pageUrl(page) {
+  return page === 'attendance' ? BASE_URL : BASE_URL + '?page=' + page;
+}
+
+// google.script.run을 Promise로 감싼다. 30초 안에 답이 없으면 연결 문제로 본다.
+function callServer(name) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolve, reject) {
+    var finished = false;
+    var finish = function (fn, value) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    var timer = setTimeout(function () { finish(reject, new Error(OFFLINE_MESSAGE)); }, SERVER_TIMEOUT_MS);
+    var runner = google.script.run
+      .withSuccessHandler(function (result) { finish(resolve, result); })
+      .withFailureHandler(function (error) {
+        finish(reject, new Error(cleanErrorMessage(error && error.message ? error.message : error)));
+      });
+    runner[name].apply(runner, args);
+  });
+}
+
+var savedTimer = null;
+
+function showSaved(message) {
+  var box = document.getElementById('saved');
+  box.innerHTML = '<div class="saved-card"><div class="saved-check">' + CHECK_ICON + '</div><p>' + esc(message) + '</p></div>';
+  box.hidden = false;
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(function () { box.hidden = true; }, SAVED_SHOW_MS);
+}
+
+function showError(message, onRetry) {
+  var bar = document.getElementById('error');
+  bar.innerHTML = '<p>' + esc(message).replace(/\n/g, '<br>') + '</p>' +
+    (onRetry ? '<button type="button" class="btn" data-act="retry">다시 저장</button>'
+             : '<button type="button" class="btn" data-act="close">닫기</button>');
+  bar.hidden = false;
+  bar.querySelector('button').onclick = function () {
+    hideError();
+    if (onRetry) onRetry();
+  };
+}
+
+function hideError() {
+  document.getElementById('error').hidden = true;
+}
+
+// 화면 안 확인 대화상자. 누른 버튼에 따라 true / false로 끝난다.
+function confirmDialog(message, okLabel, cancelLabel) {
+  var box = document.getElementById('dialog');
+  box.innerHTML = '<div class="dialog" role="dialog" aria-modal="true"><p>' + esc(message) + '</p>' +
+    '<div class="dialog-actions">' +
+    '<button type="button" class="btn" data-act="cancel">' + esc(cancelLabel) + '</button>' +
+    '<button type="button" class="btn btn-primary" data-act="ok">' + esc(okLabel) + '</button>' +
+    '</div></div>';
+  box.hidden = false;
+  return new Promise(function (resolve) {
+    box.onclick = function (event) {
+      var act = event.target.getAttribute('data-act');
+      if (!act) return;
+      box.hidden = true;
+      box.onclick = null;
+      resolve(act === 'ok');
+    };
+  });
+}
+
+// localStorage는 막혀 있을 수 있어 항상 감싸서 쓴다.
+var store = {
+  get: function (key) {
+    try { return window.localStorage.getItem(key); } catch (e) { return null; }
+  },
+  set: function (key, value) {
+    try { window.localStorage.setItem(key, value); } catch (e) { /* 저장 못 해도 화면은 그대로 쓴다 */ }
+  },
+};
+
+function startApp() {
+  if (PAGE === 'attendance') {
+    AttendanceView.start();
+    return;
+  }
+  document.getElementById('app').innerHTML =
+    '<h1>중등부 출석부</h1><p class="empty">준비 중이에요</p>' +
+    '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+}
+</script>

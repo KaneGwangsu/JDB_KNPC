@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include('Styles') ?>
+</head>
+<body>
+  <main id="app" class="app"></main>
+  <div id="saved" class="saved" role="status" aria-live="polite" hidden></div>
+  <div id="error" class="error-bar" role="alert" hidden></div>
+  <div id="dialog" class="dialog-backdrop" hidden></div>
+  <script>var PAGE = <?!= JSON.stringify(page) ?>; var BASE_URL = <?!= JSON.stringify(baseUrl) ?>;</script>
+  <?!= include('App') ?>
+  <?!= include('Attendance') ?>
+  <script>startApp();</script>
+</body>
+</html>
