@@ -98,6 +98,43 @@ function confirmDialog(message, okLabel, cancelLabel) {
   });
 }
 
+// 비밀번호 칸이 있는 화면 안 대화상자. 확인이면 입력값, 취소면 null로 끝난다.
+function promptDialog(message, okLabel, cancelLabel) {
+  var box = document.getElementById('dialog');
+  box.onclick = null;
+  box.innerHTML = '<form class="dialog" role="dialog" aria-modal="true"><p>' + esc(message) + '</p>' +
+    '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="' + esc(message) + '">' +
+    '<div class="dialog-actions">' +
+    '<button type="button" class="btn" data-act="cancel">' + esc(cancelLabel) + '</button>' +
+    '<button type="submit" class="btn btn-primary">' + esc(okLabel) + '</button>' +
+    '</div></form>';
+  box.hidden = false;
+  var input = box.querySelector('input');
+  input.focus();
+  return new Promise(function (resolve) {
+    var done = function (value) {
+      box.hidden = true;
+      resolve(value);
+    };
+    box.querySelector('form').onsubmit = function (event) {
+      event.preventDefault();
+      done(input.value);
+    };
+    box.querySelector('[data-act="cancel"]').onclick = function () { done(null); };
+  });
+}
+
+// 외부 스크립트(그래프 라이브러리)를 필요할 때 불러온다.
+function loadScript(url) {
+  return new Promise(function (resolve, reject) {
+    var tag = document.createElement('script');
+    tag.src = url;
+    tag.onload = function () { resolve(); };
+    tag.onerror = function () { reject(new Error('불러오지 못했어요')); };
+    document.head.appendChild(tag);
+  });
+}
+
 // localStorage는 막혀 있을 수 있어 항상 감싸서 쓴다.
 var store = {
   get: function (key) {
@@ -108,9 +145,26 @@ var store = {
   },
 };
 
+// 창을 닫으면 지워지는 저장소 (관리자 열쇠용).
+var sessionStore = {
+  get: function (key) {
+    try { return window.sessionStorage.getItem(key); } catch (e) { return null; }
+  },
+  set: function (key, value) {
+    try { window.sessionStorage.setItem(key, value); } catch (e) { /* 이번 화면에서만 쓴다 */ }
+  },
+  remove: function (key) {
+    try { window.sessionStorage.removeItem(key); } catch (e) { /* 없어도 그만 */ }
+  },
+};
+
 function startApp() {
   if (PAGE === 'attendance') {
     AttendanceView.start();
+    return;
+  }
+  if (PAGE === 'dashboard') {
+    DashboardView.start();
     return;
   }
   document.getElementById('app').innerHTML =

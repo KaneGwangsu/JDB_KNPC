@@ -200,4 +200,62 @@
   .dialog p { margin: 0; font-weight: 700; }
   .dialog-actions { display: flex; gap: 10px; margin-top: 20px; }
   .dialog-actions .btn { flex: 1; }
+  .dialog-input {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 14px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: inherit;
+  }
+
+  /* 대시보드 */
+  .dash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .dash-title { margin: 0; font-size: 1.3rem; }
+  .btn-admin.on { background: var(--present-soft); border-color: var(--present); color: var(--present); }
+  .filters { display: flex; gap: 10px; margin-top: 14px; }
+  .filter { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+  .filter-label { color: var(--muted); font-weight: 700; }
+  .filter-select {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 700;
+  }
+  .custom-range { align-items: center; }
+  .range-dash { color: var(--muted); }
+  .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 16px 0 12px; padding: 4px; border-radius: 14px; background: #ebe7df; }
+  .tab {
+    min-height: 48px;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+    letter-spacing: -0.02em;
+    cursor: pointer;
+  }
+  .tab.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+  .dash-body { transition: opacity 0.15s; }
+  .dash-body.is-loading { opacity: 0.45; }
+  .card { margin-bottom: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+  .card-title { margin: 0 0 10px; font-size: 1.05rem; }
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat { display: flex; flex-direction: column; padding: 12px; border-radius: 12px; background: var(--bg); }
+  .stat-label { color: var(--muted); font-weight: 700; }
+  .stat-value { font-size: 1.8rem; font-weight: 800; line-height: 1.2; }
+  .alert-list { list-style: none; margin: 0; padding: 0; }
+  .alert-list li { padding: 10px 0; border-top: 1px solid var(--line); font-weight: 600; }
+  .alert-list li:first-child { border-top: 0; }
+  .empty-note { margin: 0; color: var(--muted); }
 </style>

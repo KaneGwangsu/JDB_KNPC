@@ -1,0 +1,231 @@
+<script>
+// 대시보드: 요약 / 출석 인원 / 출석률 / 행정팀 (설계 문서 6.3)
+// 위쪽은 화면 글자를 만드는 순수 함수(테스트 대상), 아래 DashboardView가 화면을 그리고 버튼을 받는다.
+
+var ADMIN_TOKEN_KEY = 'admin.token';
+var PERIOD_OPTIONS = [
+  { value: 'month', label: '이번 달' },
+  { value: 'quarter', label: '최근 3개월' },
+  { value: 'year', label: '올해' },
+  { value: 'custom', label: '직접 선택' },
+];
+var DASHBOARD_TABS = ['요약', '출석 인원', '출석률', '행정팀'];
+var HISTORY_MARKS = { '출석': '●', '결석': '○', '미입력': '–', '집계 제외': '◇' };
+
+function formatRate(rate) {
+  return rate === null || rate === undefined ? '—' : rate + '%';
+}
+
+function monthLabel(month) {
+  return Number(month.slice(5, 7)) + '월';
+}
+
+function shortDate(key) {
+  return key.slice(5, 7) + '/' + key.slice(8, 10);
+}
+
+function historyMark(status) {
+  return HISTORY_MARKS[status] || '';
+}
+
+function streakLine(a) {
+  return a.이름 + ' · ' + a.반 + ' · ' + a.연속 + '주 연속 · ' +
+    (a.마지막출석 ? '마지막 출석 ' + formatShortDate(a.마지막출석) : '마지막 출석 없음');
+}
+
+function promoteLine(c) {
+  return c.이름 + ' · ' + c.학년 + ' · 출석 ' + c.출석 + '회';
+}
+
+// 화면 상태를 getDashboard에 보낼 필터로 바꾼다. 행정팀 탭이면 행정교사만, 반 필터는 쓰지 않는다.
+function buildFilter(state) {
+  var staff = state.tab === '행정팀';
+  var filter = { period: state.period };
+  if (state.period === 'custom') {
+    filter.from = state.from;
+    filter.to = state.to;
+  }
+  filter.classKey = staff ? '' : state.classKey;
+  filter.kind = staff ? '행정교사' : '학생';
+  filter.includeInactive = !!state.includeInactive;
+  return filter;
+}
+
+var DashboardView = (function () {
+  var state = { tab: '요약', period: 'year', from: '', to: '', classKey: '', includeInactive: false };
+  var data = null;
+  var loadedKey = '';
+  var loadToken = 0;
+  var bound = false;
+
+  function app() { return document.getElementById('app'); }
+  function adminToken() { return sessionStore.get(ADMIN_TOKEN_KEY); }
+
+  function renderLoading() {
+    app().innerHTML = '<p class="loading">불러오는 중…</p>';
+  }
+
+  function renderFailure(message) {
+    app().innerHTML = '<h1>중등부 출석부</h1><p class="empty">' + esc(message) + '</p>' +
+      '<p class="link-row"><button type="button" class="btn btn-primary" data-act="retry">다시 시도</button></p>';
+  }
+
+  function headerHtml() {
+    var on = !!adminToken();
+    return '<div class="dash-head"><h1 class="dash-title">중등부 출석부</h1>' +
+      '<button type="button" class="btn btn-admin' + (on ? ' on' : '') + '" data-act="admin" aria-pressed="' + on + '">' +
+      (on ? '관리자 보기 중' : '관리자 보기') + '</button></div>';
+  }
+
+  function filtersHtml() {
+    var periods = PERIOD_OPTIONS.map(function (o) {
+      return '<option value="' + o.value + '"' + (o.value === state.period ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+    }).join('');
+    var html = '<div class="filters"><label class="filter"><span class="filter-label">기간</span>' +
+      '<select class="filter-select" data-act="period">' + periods + '</select></label>';
+    if (state.tab !== '행정팀') {
+      var classes = data.classOptions.map(function (o) {
+        return '<option value="' + esc(o.value) + '"' + (o.value === state.classKey ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('');
+      html += '<label class="filter"><span class="filter-label">반</span><select class="filter-select" data-act="class">' + classes + '</select></label>';
+    }
+    html += '</div>';
+    if (state.period === 'custom') {
+      var limits = ' min="' + esc(data.시작주일) + '" max="' + esc(data.defaultSunday) + '"';
+      html += '<div class="filters custom-range">' +
+        '<input class="filter-select" type="date" data-act="from" aria-label="시작 날짜" value="' + esc(state.from) + '"' + limits + '>' +
+        '<span class="range-dash">~</span>' +
+        '<input class="filter-select" type="date" data-act="to" aria-label="끝 날짜" value="' + esc(state.to) + '"' + limits + '></div>';
+    }
+    return html;
+  }
+
+  function tabsHtml() {
+    return '<div class="tabs" role="tablist">' + DASHBOARD_TABS.map(function (t) {
+      var on = t === state.tab;
+      return '<button type="button" class="tab' + (on ? ' on' : '') + '" role="tab" aria-selected="' + on + '" data-tab="' + t + '">' + t + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function alertListHtml(items, line) {
+    if (!items.length) return '<p class="empty-note">해당하는 학생이 없어요.</p>';
+    return '<ul class="alert-list">' + items.map(function (a) {
+      return '<li>' + esc(line(a)) + '</li>';
+    }).join('') + '</ul>';
+  }
+
+  function summaryHtml() {
+    var s = data.summary;
+    return '<section class="card"><h2 class="card-title">이번 주 출석 (' + esc(formatShortDate(s.날짜)) + ')</h2>' +
+      (s.excluded !== null ? '<p class="notice">집계 제외 (' + esc(s.excluded) + ')</p>' : '') +
+      '<div class="stats">' +
+      '<div class="stat"><span class="stat-label">학생</span><span class="stat-value">' + s.학생.출석 + '명</span></div>' +
+      '<div class="stat"><span class="stat-label">행정팀</span><span class="stat-value">' + s.행정팀.출석 + '명</span></div>' +
+      '</div></section>' +
+      '<section class="card"><h2 class="card-title">연속 결석 ' + data.thresholds.연속결석 + '주 이상</h2>' +
+      alertListHtml(data.alerts.streak, streakLine) + '</section>' +
+      '<section class="card"><h2 class="card-title">새친구 등반 대상</h2>' +
+      alertListHtml(data.alerts.promote, promoteLine) + '</section>';
+  }
+
+  function bodyHtml() {
+    if (state.tab === '요약') return summaryHtml();
+    return '<p class="loading">불러오는 중…</p>';
+  }
+
+  function render() {
+    app().innerHTML = headerHtml() + filtersHtml() + tabsHtml() +
+      '<div class="dash-body">' + bodyHtml() + '</div>' +
+      '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+  }
+
+  // 필터가 그대로면 다시 부르지 않는다. 다시 부르는 동안에는 지금 화면을 흐리게 둔다.
+  function load() {
+    var filter = buildFilter(state);
+    var key = JSON.stringify(filter);
+    if (data && key === loadedKey) { render(); return; }
+    var token = ++loadToken;
+    var body = app().querySelector('.dash-body');
+    if (body) body.classList.add('is-loading');
+    else renderLoading();
+    callServer('getDashboard', filter).then(function (result) {
+      if (token !== loadToken) return;
+      data = result;
+      loadedKey = key;
+      if (state.period === 'custom' && !state.from) {
+        state.from = result.range.from;
+        state.to = result.range.to;
+      }
+      render();
+    }, function (err) {
+      if (token !== loadToken) return;
+      if (!data) { renderFailure(err.message); return; }
+      render();
+      showError(err.message);
+    });
+  }
+
+  function loginAdmin() {
+    if (adminToken()) return;
+    promptDialog('관리자 비밀번호를 넣어 주세요', '확인', '취소').then(function (password) {
+      if (password === null) return;
+      callServer('adminLogin', password).then(function (result) {
+        sessionStore.set(ADMIN_TOKEN_KEY, result.token);
+        hideError();
+        render();
+      }, function (err) {
+        showError(err.message);
+      });
+    });
+  }
+
+  function onClick(event) {
+    var target = event.target.closest('button');
+    if (!target) return;
+    var tab = target.getAttribute('data-tab');
+    if (tab) {
+      state.tab = tab;
+      load();
+      return;
+    }
+    var act = target.getAttribute('data-act');
+    if (act === 'admin') loginAdmin();
+    else if (act === 'retry') load();
+  }
+
+  function onChange(event) {
+    var act = event.target.getAttribute('data-act');
+    var value = event.target.value;
+    if (act === 'period') {
+      state.period = value;
+      if (value === 'custom' && data) {
+        state.from = data.range.from;
+        state.to = data.range.to;
+      }
+    } else if (act === 'class') {
+      state.classKey = value;
+    } else if (act === 'from' || act === 'to') {
+      if (!value) return;
+      state[act] = value;
+    } else {
+      return;
+    }
+    hideError();
+    load();
+  }
+
+  function bind() {
+    if (bound) return;
+    bound = true;
+    app().addEventListener('click', onClick);
+    app().addEventListener('change', onChange);
+  }
+
+  function start() {
+    bind();
+    load();
+  }
+
+  return { start: start };
+})();
+</script>

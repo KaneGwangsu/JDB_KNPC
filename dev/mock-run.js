@@ -17,12 +17,14 @@
     if (params.get('reset') !== '1') saved = JSON.parse(localStorage.getItem(STORE_KEY));
   } catch (e) { saved = null; }
   var fresh = !saved || saved.today !== today;
-  DB_BACKEND = createFakeBackend(fresh ? {} : saved.tables, { today: today, now: formatTimestamp(now) });
+  // 미리보기 관리자 비밀번호: test1234
+  DB_BACKEND = createFakeBackend(fresh ? {} : saved.tables, { today: today, now: formatTimestamp(now), secrets: { ADMIN_PASSWORD: 'test1234' } });
   if (fresh) loadTestData_();
+  else DB_BACKEND.cache = saved.cache || {};
 
   function persist() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ today: today, tables: DB_BACKEND.tables }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ today: today, tables: DB_BACKEND.tables, cache: DB_BACKEND.cache }));
     } catch (e) { /* 저장 공간이 없으면 이번 창에서만 유지된다 */ }
   }
   persist();
