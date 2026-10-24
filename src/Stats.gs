@@ -78,6 +78,16 @@ function rateTable(p) {
   });
 }
 
+// 같은 반에 이름이 같은 사람이 있으면 학년(학년까지 같으면 학생ID)을 붙인 이름. 출석 화면과 같은 규칙.
+function displayNameMap(students) {
+  var map = {};
+  var byClass = groupBy_(students, function (s) { return s.반; });
+  Object.keys(byClass).forEach(function (k) {
+    addDisplayNames(byClass[k]).forEach(function (m) { map[m.학생ID] = m.표시이름; });
+  });
+  return map;
+}
+
 // ── 알림 ─────────────────────────────────────────────
 
 // 최근 주부터 거꾸로 센다. 집계 제외 주와 기록 없는 주는 건너뛰고, 출석을 만나면 멈춘다.

@@ -55,6 +55,25 @@ test('getDashboard: 이번 달', () => {
   assert.deepEqual(p.weekly.map(w => w.날짜), ['2026-10-04', '2026-10-11', '2026-10-18']);
   assert.deepEqual(p.rates.months, ['2026-10']);
 });
+test('같은 반 동명이인은 표시이름으로 구분한다', () => {
+  const ctx = fresh();
+  const p = plain(ctx.getDashboard(Object.assign({}, all, { classKey: '새친구반' })));
+  const [a, b] = d.cases.sameNameSameClass;
+  const labels = p.rates.rows.filter(r => r.학생ID === a || r.학생ID === b).map(r => r.표시이름).sort();
+  assert.deepEqual(labels, ['김하윤 (2학년)', '김하윤 (3학년)']);
+  assert.equal(plain(ctx.getPersonHistory(a)).표시이름, '김하윤 (2학년)');
+  assert.ok(plain(ctx.getDashboard(all)).alerts.streak.every(x => typeof x.표시이름 === 'string'));
+});
+test('요약: 반을 고르면 알림과 이번 주 학생 인원도 그 반만', () => {
+  const ctx = fresh();
+  const p = plain(ctx.getDashboard(Object.assign({}, all, { classKey: '2학년 1반' })));
+  assert.ok(p.alerts.streak.length > 0 && p.alerts.streak.every(a => a.반 === '2학년 1반'));
+  assert.ok(p.alerts.streak.some(a => a.학생ID === d.cases.streak));
+  assert.deepEqual(p.alerts.promote, []);
+  assert.deepEqual(p.summary.학생, p.weekly[p.weekly.length - 1].total);
+  assert.ok(plain(ctx.getDashboard(all)).summary.학생.출석 > p.summary.학생.출석);
+  assert.ok(plain(ctx.getDashboard(Object.assign({}, all, { classKey: '새친구반' }))).alerts.promote.some(c => c.학생ID === d.cases.promoteYes));
+});
 test('열쇠 없이는 사유를 주지 않는다', () => {
   const h = plain(fresh().getPersonHistory(d.cases.specialReason.학생ID));
   assert.equal(h.reasonsShown, false);

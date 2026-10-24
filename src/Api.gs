@@ -143,14 +143,19 @@ function getDashboard(filter) {
     }) : [];
   var months = ready ? monthsBetween(range.from, range.to).reverse() : [];
 
+  // 요약의 학생 인원과 알림은 고른 반만 본다 (반 필터가 요약에서도 통하게). 행정팀 인원은 늘 전체.
   var kindOf = {};
   classes.forEach(function (c) { kindOf[c.반] = c.구분; });
+  var counted = function (c) { return kindOf[c.반] === '행정교사' || kind !== '학생' || chosenSet[c.반]; };
   var thisWeek = ready ? weeklyCounts(Object.assign({ sundays: [endSunday], classKeys: Object.keys(kindOf) }, base))[0] : null;
   var weekOf = function (k) {
-    return thisWeek ? sumCounts_(thisWeek.classes.filter(function (c) { return kindOf[c.반] === k; })) : ZERO_COUNTS;
+    return thisWeek ? sumCounts_(thisWeek.classes.filter(function (c) { return kindOf[c.반] === k && counted(c); })) : ZERO_COUNTS;
   };
 
+  var names = displayNameMap(base.students);
+  var withName = function (row) { return Object.assign(row, { 표시이름: names[row.학생ID] || row.이름 }); };
   var alertsOn = ready && kind === '학생';
+  var alertBase = Object.assign({}, base, { students: base.students.filter(function (s) { return chosenSet[s.반]; }) });
   return {
     학년도: settings.학년도,
     시작주일: start,
@@ -164,14 +169,14 @@ function getDashboard(filter) {
       행정팀: weekOf('행정교사'),
     },
     alerts: {
-      streak: alertsOn ? streakAlerts(Object.assign({ startSunday: start, endSunday: endSunday, threshold: settings.연속결석기준 }, base)) : [],
-      promote: alertsOn ? promotionCandidates(Object.assign({ threshold: settings.등반기준 }, base)) : [],
+      streak: alertsOn ? streakAlerts(Object.assign({ startSunday: start, endSunday: endSunday, threshold: settings.연속결석기준 }, alertBase)).map(withName) : [],
+      promote: alertsOn ? promotionCandidates(Object.assign({ threshold: settings.등반기준 }, alertBase)).map(withName) : [],
     },
     weekly: weekly,
     monthly: monthlyAverages(weekly),
     rates: {
       months: months,
-      rows: rateTable({ people: people, attendance: base.attendance, excluded: base.excluded, months: months, yearFrom: start, yearTo: endSunday }),
+      rows: rateTable({ people: people, attendance: base.attendance, excluded: base.excluded, months: months, yearFrom: start, yearTo: endSunday }).map(withName),
     },
     thresholds: { 연속결석: settings.연속결석기준, 등반: settings.등반기준 },
   };
@@ -179,7 +184,8 @@ function getDashboard(filter) {
 
 // 한 사람의 주별 이력. 결석 사유는 관리자 열쇠가 맞을 때만 넣는다.
 function getPersonHistory(studentId, token) {
-  var person = readTable_('학생').find(function (s) { return s.학생ID === studentId; });
+  var students = readTable_('학생');
+  var person = students.find(function (s) { return s.학생ID === studentId; });
   if (!person) throw new Error('없는 학생이에요.');
   var settings = readSettings_();
   var endSunday = defaultSunday(todayKey_());
@@ -209,6 +215,7 @@ function getPersonHistory(studentId, token) {
   return {
     학생ID: person.학생ID,
     이름: person.이름,
+    표시이름: displayNameMap(students)[person.학생ID],
     학년: person.학년,
     반: person.반,
     상태: person.상태,

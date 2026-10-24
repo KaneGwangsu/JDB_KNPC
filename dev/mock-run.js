@@ -54,5 +54,12 @@
       },
     });
   }
-  window.google = { script: { run: makeRunner(null, null) } };
+  // google.script.history 흉내: 이 창의 브라우저 기록으로 대신한다.
+  var history = {
+    push: function (state) { window.history.pushState(state, ''); },
+    setChangeHandler: function (fn) {
+      window.addEventListener('popstate', function (event) { fn({ state: event.state, location: {} }); });
+    },
+  };
+  window.google = { script: { run: makeRunner(null, null), history: history } };
 })();

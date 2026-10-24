@@ -30,8 +30,18 @@ function historyMark(status) {
   return HISTORY_MARKS[status] || '';
 }
 
+// 관리자 열쇠. 브라우저 저장소가 막혀 있어도 이 화면을 연 동안은 기억한다.
+var adminKey = (function () {
+  var memory = null;
+  return {
+    get: function () { return memory || sessionStore.get(ADMIN_TOKEN_KEY); },
+    set: function (token) { memory = token; sessionStore.set(ADMIN_TOKEN_KEY, token); },
+    clear: function () { memory = null; sessionStore.remove(ADMIN_TOKEN_KEY); },
+  };
+})();
+
 function streakLine(a) {
-  return a.이름 + ' · ' + a.반 + ' · ' + a.연속 + '주 연속 · ' +
+  return (a.표시이름 || a.이름) + ' · ' + a.반 + ' · ' + a.연속 + '주 연속 · ' +
     (a.마지막출석 ? '마지막 출석 ' + formatShortDate(a.마지막출석) : '마지막 출석 없음');
 }
 
@@ -77,13 +87,14 @@ var DashboardView = (function () {
   var loadToken = 0;
   var bound = false;
   var person = null;
+  var savedScroll = 0;
+  var historyPushed = false;
   var history = null;
   var historyToken = 0;
   var chartLib = null;
   var chart = null;
 
   function app() { return document.getElementById('app'); }
-  function adminToken() { return sessionStore.get(ADMIN_TOKEN_KEY); }
 
   function renderLoading() {
     app().innerHTML = '<p class="loading">불러오는 중…</p>';
@@ -95,7 +106,7 @@ var DashboardView = (function () {
   }
 
   function headerHtml() {
-    var on = !!adminToken();
+    var on = !!adminKey.get();
     return '<div class="dash-head"><h1 class="dash-title">중등부 출석부</h1>' +
       '<button type="button" class="btn btn-admin' + (on ? ' on' : '') + '" data-act="admin" aria-pressed="' + on + '">' +
       (on ? '관리자 보기 중' : '관리자 보기') + '</button></div>';
@@ -105,8 +116,13 @@ var DashboardView = (function () {
     var periods = PERIOD_OPTIONS.map(function (o) {
       return '<option value="' + o.value + '"' + (o.value === state.period ? ' selected' : '') + '>' + esc(o.label) + '</option>';
     }).join('');
-    var html = '<div class="filters"><label class="filter"><span class="filter-label">기간</span>' +
-      '<select class="filter-select" data-act="period">' + periods + '</select></label>';
+    // 요약은 늘 이번 주 기준이라 기간 필터를 보이지 않는다. 행정팀 탭에는 반이 하나뿐이라 반 필터를 숨긴다.
+    var showPeriod = state.tab !== '요약';
+    var html = '<div class="filters">';
+    if (showPeriod) {
+      html += '<label class="filter"><span class="filter-label">기간</span>' +
+        '<select class="filter-select" data-act="period">' + periods + '</select></label>';
+    }
     if (state.tab !== '행정팀') {
       var classes = data.classOptions.map(function (o) {
         return '<option value="' + esc(o.value) + '"' + (o.value === state.classKey ? ' selected' : '') + '>' + esc(o.label) + '</option>';
@@ -114,7 +130,7 @@ var DashboardView = (function () {
       html += '<label class="filter"><span class="filter-label">반</span><select class="filter-select" data-act="class">' + classes + '</select></label>';
     }
     html += '</div>';
-    if (state.period === 'custom') {
+    if (showPeriod && state.period === 'custom') {
       var limits = ' min="' + esc(data.시작주일) + '" max="' + esc(data.defaultSunday) + '"';
       html += '<div class="filters custom-range">' +
         '<input class="filter-select" type="date" data-act="from" aria-label="시작 날짜" value="' + esc(state.from) + '"' + limits + '>' +
@@ -169,7 +185,7 @@ var DashboardView = (function () {
   function nameCell(r) {
     var tag = r.상태 === '재적' ? '' : ' <span class="tag">(' + esc(r.상태) + ')</span>';
     return '<th scope="row" class="sticky"><button type="button" class="name-btn" data-person="' + esc(r.학생ID) + '">' +
-      esc(r.이름) + tag + '<span class="row-sub">' + esc(r.반) + '</span></button></th>';
+      esc(r.표시이름 || r.이름) + tag + '<span class="row-sub">' + esc(r.반) + '</span></button></th>';
   }
 
   function ratesHtml() {
@@ -190,7 +206,7 @@ var DashboardView = (function () {
   function historyHtml() {
     if (!history) return '<p class="loading">불러오는 중…</p>';
     var h = history;
-    return '<h2 class="history-title">' + esc(h.이름 + ' · ' + h.반 + ' · 연간 ' + formatRate(h.연간)) + '</h2>' +
+    return '<h2 class="history-title">' + esc((h.표시이름 || h.이름) + ' · ' + h.반 + ' · 연간 ' + formatRate(h.연간)) + '</h2>' +
       '<ul class="history-list">' + h.weeks.map(function (w) {
         var note = w.제외사유 !== undefined ? ' (' + esc(w.제외사유) + ')' : '';
         var otherClass = w.반 !== h.반 ? ' · ' + esc(w.반) : '';
@@ -253,12 +269,17 @@ var DashboardView = (function () {
     });
   }
 
+  function chosenLabel() {
+    var picked = data.classOptions.find(function (o) { return o.value === state.classKey; });
+    return state.classKey && picked ? picked.label : '학생';
+  }
+
   function summaryHtml() {
     var s = data.summary;
     return '<section class="card"><h2 class="card-title">이번 주 출석 (' + esc(formatShortDate(s.날짜)) + ')</h2>' +
       (s.excluded !== null ? '<p class="notice">집계 제외 (' + esc(s.excluded) + ')</p>' : '') +
       '<div class="stats">' +
-      '<div class="stat"><span class="stat-label">학생</span><span class="stat-value">' + s.학생.출석 + '명</span></div>' +
+      '<div class="stat"><span class="stat-label">' + esc(chosenLabel()) + '</span><span class="stat-value">' + s.학생.출석 + '명</span></div>' +
       '<div class="stat"><span class="stat-label">행정팀</span><span class="stat-value">' + s.행정팀.출석 + '명</span></div>' +
       '</div></section>' +
       '<section class="card"><h2 class="card-title">연속 결석 ' + data.thresholds.연속결석 + '주 이상</h2>' +
@@ -285,24 +306,54 @@ var DashboardView = (function () {
     drawChart();
   }
 
+  // 휴대폰 뒤로가기로 이력에서 표로 돌아오게, 이력을 열 때 브라우저 기록에 한 칸 넣는다.
+  function pushHistory(state) {
+    try {
+      if (google.script.history) {
+        google.script.history.push(state);
+        return true;
+      }
+    } catch (e) { /* 기록을 못 넣어도 화면 안 돌아가기 버튼은 쓸 수 있다 */ }
+    return false;
+  }
+
+  // 표로 돌아오면 이력을 열기 전 스크롤 위치로 되돌린다.
+  function closePerson() {
+    person = null;
+    history = null;
+    historyToken += 1;
+    render();
+    window.scrollTo(0, savedScroll);
+  }
+
+  function goBack() {
+    if (!historyPushed) { closePerson(); return; }
+    historyPushed = false;
+    var waiting = person;
+    window.history.back();
+    // 브라우저가 뒤로 가지 못한 경우에도 표로 돌아오게 한다.
+    setTimeout(function () { if (person === waiting) closePerson(); }, 600);
+  }
+
   // 개인 이력. 열쇠를 보냈는데 사유를 못 받았으면 열쇠가 만료된 것이라 지운다.
-  function openPerson(studentId) {
+  function openPerson(studentId, fromBrowser) {
+    if (!person) savedScroll = window.scrollY || 0;
+    if (!fromBrowser && pushHistory({ person: studentId })) historyPushed = true;
     person = studentId;
     history = null;
     hideError();
     render();
     window.scrollTo(0, 0);
-    var sentToken = adminToken();
+    var sentToken = adminKey.get();
     var token = ++historyToken;
     callServer('getPersonHistory', studentId, sentToken).then(function (result) {
       if (token !== historyToken || person !== studentId) return;
-      if (sentToken && !result.reasonsShown) sessionStore.remove(ADMIN_TOKEN_KEY);
+      if (sentToken && !result.reasonsShown) adminKey.clear();
       history = result;
       render();
     }, function (err) {
       if (token !== historyToken) return;
-      person = null;
-      render();
+      closePerson();
       showError(err.message);
     });
   }
@@ -334,11 +385,11 @@ var DashboardView = (function () {
   }
 
   function loginAdmin() {
-    if (adminToken()) return;
+    if (adminKey.get()) return;
     promptDialog('관리자 비밀번호를 넣어 주세요', '확인', '취소').then(function (password) {
       if (password === null) return;
       callServer('adminLogin', password).then(function (result) {
-        sessionStore.set(ADMIN_TOKEN_KEY, result.token);
+        adminKey.set(result.token);
         hideError();
         if (person) openPerson(person);
         else render();
@@ -364,7 +415,7 @@ var DashboardView = (function () {
     var act = target.getAttribute('data-act');
     if (act === 'admin') loginAdmin();
     else if (act === 'retry') load();
-    else if (act === 'back') { person = null; history = null; render(); }
+    else if (act === 'back') goBack();
   }
 
   function onChange(event) {
@@ -395,6 +446,14 @@ var DashboardView = (function () {
     bound = true;
     app().addEventListener('click', onClick);
     app().addEventListener('change', onChange);
+    if (google.script.history && google.script.history.setChangeHandler) {
+      google.script.history.setChangeHandler(function (event) {
+        historyPushed = false;
+        var target = event && event.state && event.state.person;
+        if (target) openPerson(target, true);
+        else if (person) closePerson();
+      });
+    }
   }
 
   function start() {

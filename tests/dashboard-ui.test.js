@@ -17,6 +17,18 @@ test('알림 줄 문구', () => {
   assert.equal(V.streakLine({ 이름: '강현성', 반: '2학년 1반', 연속: 5, 마지막출석: '' }), '강현성 · 2학년 1반 · 5주 연속 · 마지막 출석 없음');
   assert.equal(V.promoteLine({ 이름: '서태아', 학년: '1학년', 출석: 3 }), '서태아 · 1학년 · 출석 3회');
 });
+test('관리자 열쇠는 브라우저 저장소가 막혀도 이 화면에서는 기억한다', () => {
+  V.adminKey.clear();
+  assert.equal(V.adminKey.get(), null);
+  V.adminKey.set('token-1');
+  assert.equal(V.adminKey.get(), 'token-1');
+  V.adminKey.clear();
+  assert.equal(V.adminKey.get(), null);
+});
+test('streakLine은 표시이름을 쓴다', () => {
+  assert.equal(V.streakLine({ 이름: '김하윤', 표시이름: '김하윤 (2학년)', 반: '새친구반', 연속: 3, 마지막출석: '' }),
+    '김하윤 (2학년) · 새친구반 · 3주 연속 · 마지막 출석 없음');
+});
 test('buildFilter', () => {
   const base = { tab: '요약', period: 'year', from: '2026-09-01', to: '2026-09-30', classKey: '1학년', includeInactive: false };
   assert.deepEqual(plain(V.buildFilter(base)), { period: 'year', classKey: '1학년', kind: '학생', includeInactive: false });
