@@ -20,6 +20,11 @@ function replaceRows_(name, records) { return backend_().replaceRows(name, recor
 function withLock_(fn) { return backend_().withLock(fn); }
 function todayKey_() { return backend_().todayKey(); }
 function nowStamp_() { return backend_().nowStamp(); }
+function getSecret_(name) { return backend_().getSecret(name); }
+function cacheGet_(key) { return backend_().cacheGet(key); }
+function cachePut_(key, value, seconds) { return backend_().cachePut(key, value, seconds); }
+function cacheRemove_(key) { return backend_().cacheRemove(key); }
+function newToken_() { return backend_().newToken(); }
 
 function readSettings_() {
   var values = {};
@@ -135,5 +140,10 @@ function createSheetBackend_() {
     withLock: withLock,
     todayKey: function () { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'); },
     nowStamp: function () { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'); },
+    getSecret: function (name) { return PropertiesService.getScriptProperties().getProperty(name); },
+    cacheGet: function (key) { return CacheService.getScriptCache().get(key); },
+    cachePut: function (key, value, seconds) { CacheService.getScriptCache().put(key, value, seconds); },
+    cacheRemove: function (key) { CacheService.getScriptCache().remove(key); },
+    newToken: function () { return Utilities.getUuid(); },
   };
 }

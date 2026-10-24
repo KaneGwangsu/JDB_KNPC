@@ -61,5 +61,16 @@ function createFakeBackend(tables, opts) {
   };
   backend.todayKey = function () { return opts.today; };
   backend.nowStamp = function () { return opts.now; };
+
+  // 비밀값(스크립트 속성)과 임시 저장소(CacheService) 흉내. 만료는 흉내 내지 않는다.
+  var secrets = opts.secrets || {};
+  var issued = 0;
+  var has = function (obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); };
+  backend.cache = {};
+  backend.getSecret = function (name) { return has(secrets, name) ? secrets[name] : null; };
+  backend.cacheGet = function (key) { return has(backend.cache, key) ? backend.cache[key] : null; };
+  backend.cachePut = function (key, value) { backend.cache[key] = String(value); };
+  backend.cacheRemove = function (key) { delete backend.cache[key]; };
+  backend.newToken = function () { issued += 1; return 'token-' + issued; };
   return backend;
 }
