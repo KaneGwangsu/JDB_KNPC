@@ -122,3 +122,53 @@ function promotionCandidates(p) {
     .filter(function (c) { return c.출석 >= p.threshold; })
     .sort(function (a, b) { return (b.출석 - a.출석) || compareText_(a.이름, b.이름); });
 }
+
+// ── 출석 인원 ────────────────────────────────────────
+
+// 주마다 반마다 출석·결석·미입력 인원. 반은 기록에 저장된 그날 소속 반으로 센다.
+// 명단 인원은 1단계 rosterAt과 같은 규칙(그날 소속 재적·장기결석 + 그날 그 반 기록이 있는 사람)이고,
+// 학생마다 주마다 membershipAt을 한 번만 계산해 190명 × 52주에서도 느려지지 않게 한다.
+function weeklyCounts(p) {
+  var eventsById = groupBy_(p.history, function (e) { return e.학생ID; });
+  var recordsByDate = groupBy_(p.attendance, function (a) { return a.날짜; });
+  return p.sundays.map(function (date) {
+    var cells = {};
+    p.classKeys.forEach(function (k) { cells[k] = { 출석: 0, 결석: 0, roster: 0 }; });
+    var inRoster = {};
+    p.students.forEach(function (s) {
+      var m = membershipAt(s, eventsById[s.학생ID] || [], date);
+      if (!m || !cells[m.반] || ACTIVE_STATUSES.indexOf(m.상태) < 0) return;
+      cells[m.반].roster += 1;
+      inRoster[s.학생ID + '|' + m.반] = true;
+    });
+    (recordsByDate[date] || []).forEach(function (a) {
+      var cell = cells[a.반];
+      if (!cell) return;
+      if (!inRoster[a.학생ID + '|' + a.반]) {
+        cell.roster += 1;
+        inRoster[a.학생ID + '|' + a.반] = true;
+      }
+      if (a.상태 === '출석' || a.상태 === '결석') cell[a.상태] += 1;
+    });
+    var total = { 출석: 0, 결석: 0, 미입력: 0 };
+    var classes = p.classKeys.map(function (k) {
+      var c = cells[k];
+      var row = { 반: k, 출석: c.출석, 결석: c.결석, 미입력: Math.max(0, c.roster - c.출석 - c.결석) };
+      total.출석 += row.출석;
+      total.결석 += row.결석;
+      total.미입력 += row.미입력;
+      return row;
+    });
+    return { 날짜: date, excluded: isExcluded_(p.excluded, date) ? p.excluded[date] : null, total: total, classes: classes };
+  });
+}
+
+// 그 달 집계 제외가 아닌 주일들의 출석 인원 평균 (소수 첫째 자리).
+function monthlyAverages(weekly) {
+  var byMonth = groupBy_(weekly.filter(function (w) { return w.excluded === null; }), function (w) { return w.날짜.slice(0, 7); });
+  return Object.keys(byMonth).sort().map(function (month) {
+    var weeks = byMonth[month];
+    var sum = weeks.reduce(function (n, w) { return n + w.total.출석; }, 0);
+    return { 월: month, 평균: Math.round(sum / weeks.length * 10) / 10, 주일수: weeks.length };
+  });
+}
