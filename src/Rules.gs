@@ -176,3 +176,84 @@ function buildRoster(rows, startSunday, stamp) {
   });
   return { errors: errors, classes: classes, students: students, history: history };
 }
+
+// ── 그날의 소속과 반 명단 ────────────────────────────
+
+var ACTIVE_STATUSES = ['재적', '장기결석'];
+
+// 한글 음절은 코드 순서가 가나다순이라 단순 비교로 정렬한다.
+function compareText_(a, b) {
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+// 학생 탭의 지금 상태에서 출발해, 그날보다 뒤에 효력이 생긴 변경을 최근 것부터 되돌린다.
+function membershipAt(student, events, dateKey) {
+  var state = { 반: student.반, 상태: student.상태 };
+  var later = events
+    .filter(function (e) { return e.적용주일 > dateKey; })
+    .sort(function (a, b) { return compareText_(b.적용주일, a.적용주일) || compareText_(b.처리일시, a.처리일시); });
+  for (var i = 0; i < later.length; i++) {
+    var e = later[i];
+    if (e.종류 === '등록') return null;
+    if (e.종류 === '반이동') state.반 = e.이전;
+    if (e.종류 === '상태변경') state.상태 = e.이전;
+  }
+  var registered = events.some(function (e) { return e.종류 === '등록'; });
+  if (!registered && student.등록일 > dateKey) return null;
+  return state;
+}
+
+function groupBy_(list, keyOf) {
+  var groups = {};
+  list.forEach(function (item) {
+    var key = keyOf(item);
+    (groups[key] = groups[key] || []).push(item);
+  });
+  return groups;
+}
+
+// 반 C의 D일 명단 = D일에 C 소속인 재적·장기결석 학생 + D일 기록의 반이 C인 사람
+function rosterAt(data, classKey, dateKey) {
+  var eventsById = groupBy_(data.history, function (e) { return e.학생ID; });
+  var recordById = {};
+  data.attendance.forEach(function (a) {
+    if (a.날짜 === dateKey && a.반 === classKey) recordById[a.학생ID] = a;
+  });
+  var members = [];
+  var seen = {};
+  data.students.forEach(function (s) {
+    var m = membershipAt(s, eventsById[s.학생ID] || [], dateKey);
+    var rec = recordById[s.학생ID];
+    var inClass = !!m && m.반 === classKey && ACTIVE_STATUSES.indexOf(m.상태) >= 0;
+    if (!inClass && !rec) return;
+    seen[s.학생ID] = true;
+    members.push({
+      학생ID: s.학생ID, 이름: s.이름, 학년: s.학년, 구분: s.구분,
+      장기결석: !!m && m.상태 === '장기결석',
+      상태: rec ? rec.상태 : '', 사유: rec ? (rec.사유 || '') : '',
+    });
+  });
+  Object.keys(recordById).forEach(function (id) {
+    if (seen[id]) return;
+    var rec = recordById[id];
+    members.push({ 학생ID: id, 이름: rec.이름, 학년: '', 구분: rec.구분, 장기결석: false, 상태: rec.상태, 사유: rec.사유 || '' });
+  });
+  return members.sort(function (a, b) {
+    return (a.장기결석 - b.장기결석) || compareText_(a.이름, b.이름) || compareText_(a.학생ID, b.학생ID);
+  });
+}
+
+// 같은 이름이 있으면 학년(학년도 같으면 학생ID)을 붙여 구분한다.
+function addDisplayNames(members) {
+  var byName = groupBy_(members, function (m) { return m.이름; });
+  return members.map(function (m) {
+    var same = byName[m.이름];
+    var label = m.이름;
+    if (same.length > 1) {
+      var grades = same.map(function (x) { return x.학년; });
+      var distinct = grades.every(function (g, i) { return g && grades.indexOf(g) === i; });
+      label = m.이름 + ' (' + (distinct ? m.학년 : m.학생ID) + ')';
+    }
+    return Object.assign({}, m, { 표시이름: label });
+  });
+}
