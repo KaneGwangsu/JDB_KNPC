@@ -3,7 +3,9 @@
 이 파일은 프로젝트 요구사항의 기준 문서다. 작업 전에 항상 참고하고, 결정이 바뀌면 이 파일부터 고친다.
 
 ## 진행 상태
-- 현재 단계: **1단계 출석 입력 구현 완료, 실제 배포 확인 대기, 2단계 대시보드 계획 전**.
+- 현재 단계: **1단계 출석 입력 구현·검토 반영 완료(실제 배포 확인 대기), 2단계 대시보드 계획 검토 중**.
+  - 2단계 계획: [docs/superpowers/plans/2026-10-24-phase2-dashboard.md](docs/superpowers/plans/2026-10-24-phase2-dashboard.md)
+  - 서버 함수 규칙: 화면이 부르는 함수만 이름 끝에 `_`가 없다. 나머지는 모두 `_`로 끝낸다 (웹에서 누구나 부를 수 있기 때문). `tests/public-api.test.js`가 지킨다.
   - 설계 문서: [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](docs/superpowers/specs/2026-10-24-attendance-webapp-design.md)
   - 1단계 계획: [docs/superpowers/plans/2026-10-24-phase1-attendance-input.md](docs/superpowers/plans/2026-10-24-phase1-attendance-input.md)
   - 배포 안내 (비개발자용): [docs/배포안내.md](docs/배포안내.md)
