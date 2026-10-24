@@ -1,0 +1,7 @@
+{
+  "name": "jungdeungbu-attendance",
+  "private": true,
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  }
+}
