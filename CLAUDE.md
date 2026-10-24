@@ -3,13 +3,14 @@
 이 파일은 프로젝트 요구사항의 기준 문서다. 작업 전에 항상 참고하고, 결정이 바뀌면 이 파일부터 고친다.
 
 ## 진행 상태
-- 현재 단계: **1단계 출석 입력 구현·검토 반영 완료(실제 배포 확인 대기), 2단계 대시보드 계획 검토 중**.
+- 현재 단계: **2단계 대시보드 구현 완료 (1·2단계 모두 실제 배포 확인 대기), 3단계 명단 관리 계획 전**.
   - 2단계 계획: [docs/superpowers/plans/2026-10-24-phase2-dashboard.md](docs/superpowers/plans/2026-10-24-phase2-dashboard.md)
+  - 작업 브랜치: `phase2-dashboard` (`phase1-attendance-input` 위에 이어짐, main에는 아직 안 합침)
+  - 미리보기 관리자 비밀번호: `test1234` (`dev/mock-run.js`, 미리보기 전용)
   - 서버 함수 규칙: 화면이 부르는 함수만 이름 끝에 `_`가 없다. 나머지는 모두 `_`로 끝낸다 (웹에서 누구나 부를 수 있기 때문). `tests/public-api.test.js`가 지킨다.
   - 설계 문서: [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](docs/superpowers/specs/2026-10-24-attendance-webapp-design.md)
   - 1단계 계획: [docs/superpowers/plans/2026-10-24-phase1-attendance-input.md](docs/superpowers/plans/2026-10-24-phase1-attendance-input.md)
   - 배포 안내 (비개발자용): [docs/배포안내.md](docs/배포안내.md)
-  - 작업 브랜치: `phase1-attendance-input` (main에는 문서만 있음)
 - 미리보기: `.claude/launch.json`의 `preview` (http://localhost:5173/index.html, `?page=`, `?fail=함수이름`, `?busy=1`). 저장한 내용은 그 브라우저에 남고, `?reset=1`이면 테스트 데이터로 새로 시작한다.
 - 코드는 `src/`(Apps Script 편집기에 붙여 넣는 파일), 테스트는 `tests/`(`npm test`), 미리보기 도구는 `dev/`에 둔다.
 - 시트 구조, 계산 규칙, 화면 동작의 자세한 내용은 설계 문서를 따른다.
