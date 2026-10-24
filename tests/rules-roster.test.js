@@ -1,0 +1,68 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, plain } = require('./helpers/load');
+const R = load(['src/Rules.gs']);
+
+const rows = [
+  { 구분: '학생', 이름: '강현성', 학년: '1학년', 반: '1반', 담당교사: '김형석' },
+  { 구분: '학생', 이름: '박나원', 학년: '1학년', 반: '1반', 담당교사: '김형석' },
+  { 구분: '학생', 이름: '강현성', 학년: '2학년', 반: '3반', 담당교사: '권은정' },
+  { 구분: '학생', 이름: '김하윤', 학년: '1학년', 반: '성경고사반', 담당교사: '조태호' },
+  { 구분: '학생', 이름: '서태아', 학년: '1학년', 반: '새친구반', 담당교사: '신민규' },
+  { 구분: '학생', 이름: '윤예서', 학년: '2학년', 반: '새친구반', 담당교사: '신민규' },
+  { 구분: '행정교사', 이름: '정재현', 학년: '', 반: '행정팀', 담당교사: '정재현' },
+];
+
+test('classKeyOf', () => {
+  assert.equal(R.classKeyOf('1학년', '1반'), '1학년 1반');
+  assert.equal(R.classKeyOf('2학년', '10반'), '2학년 10반');
+  assert.equal(R.classKeyOf('1학년', '성경고사반'), '성경고사반');
+  assert.equal(R.classKeyOf('', '행정팀'), '행정팀');
+});
+test('buildRoster: 반 순서, 학년과 상관없는 반, ID, 등록 이력', () => {
+  const r = plain(R.buildRoster(rows, '2026-01-04', '2026-01-04 09:00'));
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.classes.map(c => c.반), ['1학년 1반', '2학년 3반', '성경고사반', '새친구반', '행정팀']);
+  assert.deepEqual(r.classes[2], { 반: '성경고사반', 학년: '', 반이름: '성경고사반', 담당교사: '조태호', 구분: '학생', 순서: 3 });
+  assert.equal(r.classes[4].구분, '행정교사');
+  assert.deepEqual(r.students.map(s => s.학생ID), ['S0001', 'S0002', 'S0003', 'S0004', 'S0005', 'S0006', 'T0001']);
+  assert.deepEqual(r.students[2], { 학생ID: 'S0003', 구분: '학생', 이름: '강현성', 학년: '2학년', 반: '2학년 3반', 상태: '재적', 등록일: '2026-01-04' });
+  assert.equal(r.history.length, 7);
+  assert.deepEqual(r.history[0], { 처리일시: '2026-01-04 09:00', 학생ID: 'S0001', 이름: '강현성', 종류: '등록', 이전: '', 이후: '1학년 1반', 적용주일: '2026-01-04' });
+});
+test('buildRoster: 앞뒤 공백과 빈 줄을 정리한다', () => {
+  const r = plain(R.buildRoster([
+    { 구분: ' 학생', 이름: ' 강현성 ', 학년: '1학년 ', 반: ' 1반', 담당교사: '김형석 ' },
+    { 구분: '', 이름: '', 학년: '', 반: '', 담당교사: '' },
+  ], '2026-01-04', '2026-01-04 09:00'));
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.students.length, 1);
+  assert.equal(r.students[0].이름, '강현성');
+  assert.equal(r.students[0].반, '1학년 1반');
+  assert.equal(r.classes[0].담당교사, '김형석');
+});
+test('buildRoster: 잘못된 줄을 줄 번호와 함께 알려 준다', () => {
+  const base = { 구분: '학생', 이름: '가', 학년: '1학년', 반: '1반', 담당교사: '김형석' };
+  const r = plain(R.buildRoster([
+    Object.assign({}, base, { 이름: '', _row: 2 }),
+    Object.assign({}, base, { 구분: '선생님', _row: 3 }),
+    Object.assign({}, base, { 학년: '4학년', _row: 4 }),
+    Object.assign({}, base, { 학년: '', 반: '2반', _row: 5 }),
+    Object.assign({}, base, { 반: '', _row: 6 }),
+    Object.assign({}, base, { _row: 7 }),
+    Object.assign({}, base, { 담당교사: '이영희', _row: 8 }),
+  ], '2026-01-04', '2026-01-04 09:00'));
+  assert.deepEqual(r.errors, [
+    '2번째 줄: 이름이 비어 있어요',
+    "3번째 줄: 구분은 '학생' 또는 '행정교사'여야 해요",
+    '4번째 줄: 학년은 1학년, 2학년, 3학년 중 하나여야 해요',
+    '5번째 줄: 2반은 학년이 필요해요',
+    '6번째 줄: 반이 비어 있어요',
+    '1학년 1반: 담당교사가 줄마다 달라요 (김형석, 이영희)',
+  ]);
+  assert.deepEqual(r.students, []);
+});
+test('validateRosterHeader', () => {
+  assert.deepEqual(plain(R.validateRosterHeader(['구분', '이름', '학년', '반', '담당교사', '비고'])), []);
+  assert.deepEqual(plain(R.validateRosterHeader(['구분', '이름', '학년', '반'])), ["열 이름이 달라요: '담당교사' 열이 없어요"]);
+});
