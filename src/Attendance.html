@@ -1,3 +1,316 @@
 <script>
-var AttendanceView = { start: function () {} };
+// 출석 입력 화면: 반 선택 → 출석 체크 → 저장 (설계 문서 6.2)
+// 위쪽은 화면 상태를 다루는 순수 함수(테스트 대상), 아래 AttendanceView가 화면을 그리고 버튼을 받는다.
+
+var LAST_CLASS_KEY = 'attendance.lastClass';
+var GRADE_GROUPS = ['1학년', '2학년', '3학년'];
+
+function groupClasses(classes) {
+  var groups = GRADE_GROUPS.map(function (g) { return { title: g, items: [] }; });
+  var others = { title: '그 외', items: [] };
+  classes.forEach(function (c) {
+    var at = GRADE_GROUPS.indexOf(c.학년);
+    (at >= 0 ? groups[at] : others).items.push(c);
+  });
+  return groups.concat([others]).filter(function (g) { return g.items.length > 0; });
+}
+
+// 휴대폰에 기억해 둔 반이 지금 목록에 있을 때만 그 반으로 바로 연다.
+function pickStartClass(saved, classes) {
+  if (!saved) return null;
+  return classes.some(function (c) { return c.반 === saved; }) ? saved : null;
+}
+
+// 눌린 버튼을 다시 누르면 미입력으로 돌아간다. 출석이면 사유를 지운다.
+function toggleStatus(member, status) {
+  var next = Object.assign({}, member);
+  if (member.상태 === status) {
+    next.상태 = '';
+    next.사유 = '';
+  } else {
+    next.상태 = status;
+    if (status === '출석') next.사유 = '';
+  }
+  return next;
+}
+
+function markAllPresent(members) {
+  return members.map(function (m) {
+    return m.상태 === '' && !m.장기결석 ? Object.assign({}, m, { 상태: '출석' }) : Object.assign({}, m);
+  });
+}
+
+function countStatuses(members) {
+  var counts = { 출석: 0, 결석: 0, 미입력: 0 };
+  members.forEach(function (m) { counts[m.상태 || '미입력'] += 1; });
+  return counts;
+}
+
+function pendingCount(members) {
+  return members.filter(function (m) { return m.상태 === '' && !m.장기결석; }).length;
+}
+
+function trimReason_(m) {
+  return String(m.사유 || '').trim();
+}
+
+function isDirty(members, snapshot) {
+  if (members.length !== snapshot.length) return true;
+  var before = {};
+  snapshot.forEach(function (m) { before[m.학생ID] = m; });
+  return members.some(function (m) {
+    var old = before[m.학생ID];
+    return !old || old.상태 !== m.상태 || trimReason_(old) !== trimReason_(m);
+  });
+}
+
+function toEntries(members) {
+  return members.map(function (m) { return { 학생ID: m.학생ID, 상태: m.상태, 사유: trimReason_(m) }; });
+}
+
+function savedMessage(classKey, dateKey, saved) {
+  return '저장됐어요 · ' + classKey + ' · ' + formatShortDate(dateKey) + ' · ' + saved + '명';
+}
+
+function pendingMessage(n) {
+  return n + '명이 아직 미입력이에요. 이대로 저장할까요?';
+}
+
+function excludedMessage(reason) {
+  return '이 주는 집계 제외 주예요 (' + reason + '). 입력은 할 수 있어요.';
+}
+
+var AttendanceView = (function () {
+  var info = null;
+  var sheet = null;
+  var classKey = null;
+  var date = null;
+  var members = [];
+  var snapshot = [];
+  var saving = false;
+  var loadToken = 0;
+  var bound = false;
+
+  function app() { return document.getElementById('app'); }
+
+  function dirty() { return isDirty(members, snapshot); }
+
+  function renderLoading() {
+    app().innerHTML = '<p class="loading">불러오는 중…</p>';
+  }
+
+  function renderMessage(message, retry) {
+    app().innerHTML = '<h1>중등부 출석부</h1><p class="empty">' + esc(message) + '</p>' +
+      (retry ? '<p class="link-row"><button type="button" class="btn btn-primary" data-act="retry">다시 시도</button></p>' : '');
+    retryAction = retry || null;
+  }
+  var retryAction = null;
+
+  function dashboardLink() {
+    return '<p class="link-row"><a class="link" href="' + esc(pageUrl('dashboard')) + '">대시보드 보기</a></p>';
+  }
+
+  function renderClassPicker() {
+    members = [];
+    snapshot = [];
+    sheet = null;
+    var html = '<h1>중등부 출석부</h1><p class="lead">내 반을 눌러 주세요</p>';
+    groupClasses(info.classes).forEach(function (group) {
+      html += '<h2 class="group-title">' + esc(group.title) + '</h2><div class="class-grid">';
+      group.items.forEach(function (c) {
+        html += '<button type="button" class="btn class-btn" data-class="' + esc(c.반) + '">' +
+          '<span class="class-name">' + esc(c.반이름) + '</span>' +
+          '<span class="class-teacher">' + esc(c.담당교사) + '</span></button>';
+      });
+      html += '</div>';
+    });
+    app().innerHTML = html + dashboardLink();
+    window.scrollTo(0, 0);
+  }
+
+  function studentHtml(m) {
+    var stateClass = m.상태 === '출석' ? ' is-present' : (m.상태 === '결석' ? ' is-absent' : '');
+    var toggle = function (status, kind) {
+      var on = m.상태 === status;
+      return '<button type="button" class="btn toggle ' + kind + (on ? ' on' : '') + '" data-act="' + status + '" aria-pressed="' + on + '">' + status + '</button>';
+    };
+    return '<li class="student' + stateClass + '" data-id="' + esc(m.학생ID) + '">' +
+      '<div class="student-row"><div class="student-name">' + esc(m.표시이름) +
+      (m.장기결석 ? '<span class="student-tag">(장기결석)</span>' : '') + '</div>' +
+      toggle('출석', 'present') + toggle('결석', 'absent') + '</div>' +
+      (m.상태 === '결석'
+        ? '<input class="reason" type="text" maxlength="100" placeholder="사유(선택)" data-act="reason" value="' + esc(m.사유) +
+          '" aria-label="' + esc(m.표시이름) + ' 결석 사유">'
+        : '') +
+      '</li>';
+  }
+
+  function renderSheet() {
+    var sundays = info.sundays;
+    var at = sundays.indexOf(date);
+    var counts = countStatuses(members);
+    var options = sundays.slice().reverse().map(function (d) {
+      return '<option value="' + d + '"' + (d === date ? ' selected' : '') + '>' + formatSundayLabel(d) + '</option>';
+    }).join('');
+    var html =
+      '<div class="sheet-head"><h1 class="sheet-title">' + esc(sheet.반) +
+      ' <span class="sheet-teacher">· ' + esc(sheet.담당교사) + '</span></h1>' +
+      '<button type="button" class="btn" data-act="change-class">반 바꾸기</button></div>' +
+      '<div class="date-nav">' +
+      '<button type="button" class="btn" data-act="prev" aria-label="지난 주일"' + (at <= 0 ? ' disabled' : '') + '>◀</button>' +
+      '<select class="date-select" data-act="date" aria-label="날짜">' + options + '</select>' +
+      '<button type="button" class="btn" data-act="next" aria-label="다음 주일"' + (at < 0 || at >= sundays.length - 1 ? ' disabled' : '') + '>▶</button>' +
+      '</div>' +
+      '<p class="counts"><span class="count-present">출석 ' + counts.출석 + '</span> · ' +
+      '<span class="count-absent">결석 ' + counts.결석 + '</span> · ' +
+      '<span class="count-pending">미입력 ' + counts.미입력 + '</span></p>' +
+      (sheet.excluded ? '<p class="notice">' + esc(excludedMessage(sheet.excluded)) + '</p>' : '');
+    if (members.length) {
+      html += '<button type="button" class="btn btn-block" data-act="all">모두 출석으로</button>' +
+        '<ul class="student-list">' + members.map(studentHtml).join('') + '</ul>';
+    } else {
+      html += '<p class="empty">이 날짜에 이 반 명단이 없어요.</p>';
+    }
+    html += dashboardLink() +
+      '<div class="savebar"><div class="savebar-inner">' +
+      '<button type="button" class="btn btn-primary btn-block btn-save" data-act="save"' + (saving || !members.length ? ' disabled' : '') + '>' +
+      (saving ? '저장 중…' : '저장하기') + '</button></div></div>';
+    app().innerHTML = html;
+  }
+
+  function openSheet(nextClass, nextDate) {
+    hideError();
+    store.set(LAST_CLASS_KEY, nextClass);
+    classKey = nextClass;
+    date = nextDate;
+    members = [];
+    snapshot = [];
+    var token = ++loadToken;
+    renderLoading();
+    callServer('getClassSheet', nextClass, nextDate).then(function (result) {
+      if (token !== loadToken) return;
+      sheet = result;
+      members = result.members;
+      snapshot = result.members.map(function (m) { return Object.assign({}, m); });
+      renderSheet();
+    }, function (err) {
+      if (token !== loadToken) return;
+      if (/없는 반이에요/.test(err.message)) {
+        store.set(LAST_CLASS_KEY, '');
+        renderClassPicker();
+        showError(err.message);
+        return;
+      }
+      renderMessage(err.message, function () { openSheet(nextClass, nextDate); });
+    });
+  }
+
+  // 저장하지 않은 변경이 있으면 묻고 옮긴다. 돌아가기를 누르면 화면을 그대로 다시 그린다.
+  function leave(go) {
+    if (!dirty()) { go(); return; }
+    confirmDialog('저장하지 않은 내용이 있어요. 저장하지 않고 옮길까요?', '옮기기', '돌아가기').then(function (ok) {
+      if (ok) go();
+      else renderSheet();
+    });
+  }
+
+  function setSaving(on) {
+    saving = on;
+    var btn = app().querySelector('[data-act="save"]');
+    if (!btn) return;
+    btn.disabled = on || !members.length;
+    btn.textContent = on ? '저장 중…' : '저장하기';
+  }
+
+  function save() {
+    if (saving) return;
+    var pending = pendingCount(members);
+    var ask = pending > 0 ? confirmDialog(pendingMessage(pending), '저장', '돌아가기') : Promise.resolve(true);
+    ask.then(function (ok) {
+      if (!ok) return;
+      var sentClass = classKey;
+      var sentDate = date;
+      var sent = members.map(function (m) { return Object.assign({}, m); });
+      hideError();
+      setSaving(true);
+      callServer('saveClassSheet', sentClass, sentDate, toEntries(sent)).then(function (result) {
+        setSaving(false);
+        if (sentClass === classKey && sentDate === date) snapshot = sent;
+        showSaved(savedMessage(sentClass, sentDate, result.saved));
+      }, function (err) {
+        setSaving(false);
+        showError(err.message, save);
+      });
+    });
+  }
+
+  function updateMember(id, change) {
+    members = members.map(function (m) { return m.학생ID === id ? change(m) : m; });
+  }
+
+  function onClick(event) {
+    var target = event.target.closest('button');
+    if (!target || target.disabled) return;
+    var picked = target.getAttribute('data-class');
+    if (picked) { openSheet(picked, info.defaultSunday); return; }
+    var act = target.getAttribute('data-act');
+    var at = info && date ? info.sundays.indexOf(date) : -1;
+    if (act === 'retry' && retryAction) retryAction();
+    else if (act === 'change-class') leave(renderClassPicker);
+    else if (act === 'prev') leave(function () { openSheet(classKey, info.sundays[at - 1]); });
+    else if (act === 'next') leave(function () { openSheet(classKey, info.sundays[at + 1]); });
+    else if (act === 'all') { members = markAllPresent(members); renderSheet(); }
+    else if (act === 'save') save();
+    else if (act === '출석' || act === '결석') {
+      var id = target.closest('li').getAttribute('data-id');
+      updateMember(id, function (m) { return toggleStatus(m, act); });
+      renderSheet();
+    }
+  }
+
+  function onChange(event) {
+    if (event.target.getAttribute('data-act') !== 'date') return;
+    var picked = event.target.value;
+    leave(function () { openSheet(classKey, picked); });
+  }
+
+  // 사유 칸은 다시 그리지 않고 값만 바꾼다 (입력 중 커서가 튀지 않게).
+  function onInput(event) {
+    if (event.target.getAttribute('data-act') !== 'reason') return;
+    var id = event.target.closest('li').getAttribute('data-id');
+    var value = event.target.value;
+    updateMember(id, function (m) { return Object.assign({}, m, { 사유: value }); });
+  }
+
+  function bind() {
+    if (bound) return;
+    bound = true;
+    var root = app();
+    root.addEventListener('click', onClick);
+    root.addEventListener('change', onChange);
+    root.addEventListener('input', onInput);
+    window.addEventListener('beforeunload', function (event) {
+      if (!dirty()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
+  }
+
+  function start() {
+    bind();
+    renderLoading();
+    callServer('getAppInfo').then(function (result) {
+      info = result;
+      if (!info.classes.length) { renderMessage('아직 명단이 없어요. 관리자에게 알려 주세요.'); return; }
+      if (!info.sundays.length) { renderMessage('아직 출석을 받을 주일이 없어요.'); return; }
+      var first = pickStartClass(store.get(LAST_CLASS_KEY), info.classes);
+      if (first) openSheet(first, info.defaultSunday);
+      else renderClassPicker();
+    }, function (err) {
+      renderMessage(err.message, start);
+    });
+  }
+
+  return { start: start };
+})();
 </script>

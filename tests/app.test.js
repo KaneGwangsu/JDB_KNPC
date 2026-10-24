@@ -30,4 +30,5 @@ test('미리보기 파일에는 템플릿 조각이 남지 않는다', () => {
   assert.ok(!html.includes('<?'));
   assert.ok(html.includes('function createFakeBackend'));
   assert.ok(html.includes('function startApp'));
+  assert.ok(html.includes('<meta name="viewport" content="width=device-width, initial-scale=1">'));
 });

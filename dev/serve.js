@@ -3,7 +3,11 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { buildPreview } = require('./build-preview');
+// 빌드 코드를 고쳐도 서버를 다시 켜지 않게, 요청마다 새로 불러온다.
+function buildPreview() {
+  delete require.cache[require.resolve('./build-preview')];
+  return require('./build-preview').buildPreview();
+}
 
 const OUT = path.join(__dirname, 'out');
 const PORT = 5173;

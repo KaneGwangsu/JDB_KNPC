@@ -15,6 +15,8 @@ function buildPreview() {
   html = html.replace(/<\?!= include\('(\w+)'\) \?>/g, (_, name) => read('src/' + name + '.html'));
   html = html.replace('<?!= JSON.stringify(page) ?>', () => '"attendance"');
   html = html.replace('<?!= JSON.stringify(baseUrl) ?>', () => '"index.html"');
+  // 실제 웹앱에서는 Code.gs의 addMetaTag가 붙이는 태그
+  html = html.replace('<meta charset="utf-8">', (tag) => tag + '\n  <meta name="viewport" content="width=device-width, initial-scale=1">');
   const bundle = '<script>\n' + SERVER_FILES.map(read).join('\n;\n') + '\n</script>';
   html = html.replace(/<script>var PAGE[^\n]*<\/script>/, (line) => line + '\n' + bundle);
   const outDir = path.join(ROOT, 'dev', 'out');
