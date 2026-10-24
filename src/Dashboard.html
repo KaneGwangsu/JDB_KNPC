@@ -11,6 +11,8 @@ var PERIOD_OPTIONS = [
 ];
 var DASHBOARD_TABS = ['요약', '출석 인원', '출석률', '행정팀'];
 var HISTORY_MARKS = { '출석': '●', '결석': '○', '미입력': '–', '집계 제외': '◇' };
+var CHART_URL = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+var CHART_COLOR = '#234e9c';
 
 function formatRate(rate) {
   return rate === null || rate === undefined ? '—' : rate + '%';
@@ -37,6 +39,23 @@ function promoteLine(c) {
   return c.이름 + ' · ' + c.학년 + ' · 출석 ' + c.출석 + '회';
 }
 
+// 추이 그래프 자료. 집계 제외 주는 그래프에서 뺀다 (표에는 남는다).
+function chartSeries(weekly) {
+  var weeks = weekly.filter(function (w) { return w.excluded === null; });
+  return {
+    labels: weeks.map(function (w) { return shortDate(w.날짜); }),
+    values: weeks.map(function (w) { return w.total.출석; }),
+  };
+}
+
+function monthlyLine(m) {
+  return monthLabel(m.월) + ' 평균 ' + m.평균 + '명';
+}
+
+function weekLine(c) {
+  return '출석 ' + c.출석 + ' · 결석 ' + c.결석 + ' · 미입력 ' + c.미입력;
+}
+
 // 화면 상태를 getDashboard에 보낼 필터로 바꾼다. 행정팀 탭이면 행정교사만, 반 필터는 쓰지 않는다.
 function buildFilter(state) {
   var staff = state.tab === '행정팀';
@@ -52,11 +71,16 @@ function buildFilter(state) {
 }
 
 var DashboardView = (function () {
-  var state = { tab: '요약', period: 'year', from: '', to: '', classKey: '', includeInactive: false };
+  var state = { tab: '요약', period: 'year', from: '', to: '', classKey: '', includeInactive: false, countMode: '주별' };
   var data = null;
   var loadedKey = '';
   var loadToken = 0;
   var bound = false;
+  var person = null;
+  var history = null;
+  var historyToken = 0;
+  var chartLib = null;
+  var chart = null;
 
   function app() { return document.getElementById('app'); }
   function adminToken() { return sessionStore.get(ADMIN_TOKEN_KEY); }
@@ -110,8 +134,123 @@ var DashboardView = (function () {
   function alertListHtml(items, line) {
     if (!items.length) return '<p class="empty-note">해당하는 학생이 없어요.</p>';
     return '<ul class="alert-list">' + items.map(function (a) {
-      return '<li>' + esc(line(a)) + '</li>';
+      return '<li><button type="button" class="row-btn" data-person="' + esc(a.학생ID) + '">' + esc(line(a)) + '</button></li>';
     }).join('') + '</ul>';
+  }
+
+  function countsHtml() {
+    var modes = ['주별', '월별'].map(function (m) {
+      var on = m === state.countMode;
+      return '<button type="button" class="seg' + (on ? ' on' : '') + '" data-mode="' + m + '" aria-pressed="' + on + '">' + m + '</button>';
+    }).join('');
+    var html = '<section class="card"><div class="card-head"><h2 class="card-title">출석 인원</h2><div class="segmented">' + modes + '</div></div>';
+    if (!data.weekly.length) return html + '<p class="empty-note">해당하는 주가 없어요.</p></section>';
+    html += '<figure class="chart"><figcaption class="chart-caption">주별 출석 인원 (집계 제외 주 뺌)</figcaption>' +
+      '<div class="chart-box"><canvas id="trend-chart" role="img" aria-label="주별 출석 인원 추이 그래프. 아래 목록에 같은 숫자가 있어요."></canvas></div></figure>';
+    if (state.countMode === '월별') {
+      html += '<ul class="plain-list">' + data.monthly.slice().reverse().map(function (m) {
+        return '<li>' + esc(monthlyLine(m)) + '</li>';
+      }).join('') + '</ul>';
+    } else {
+      html += data.weekly.slice().reverse().map(function (w) {
+        var excluded = w.excluded !== null;
+        return '<details class="week' + (excluded ? ' is-excluded' : '') + '"><summary>' +
+          '<span class="week-date">' + esc(formatSundayLabel(w.날짜)) +
+          (excluded ? ' <span class="tag">집계 제외 (' + esc(w.excluded) + ')</span>' : '') + '</span>' +
+          '<span class="week-line">' + esc(weekLine(w.total)) + '</span></summary>' +
+          '<ul class="class-lines">' + w.classes.map(function (c) {
+            return '<li><span class="class-name">' + esc(c.반) + '</span><span>' + esc(weekLine(c)) + '</span></li>';
+          }).join('') + '</ul></details>';
+      }).join('');
+    }
+    return html + '</section>';
+  }
+
+  function nameCell(r) {
+    var tag = r.상태 === '재적' ? '' : ' <span class="tag">(' + esc(r.상태) + ')</span>';
+    return '<th scope="row" class="sticky"><button type="button" class="name-btn" data-person="' + esc(r.학생ID) + '">' +
+      esc(r.이름) + tag + '<span class="row-sub">' + esc(r.반) + '</span></button></th>';
+  }
+
+  function ratesHtml() {
+    var rates = data.rates;
+    var html = '<section class="card"><div class="card-head"><h2 class="card-title">출석률</h2>' +
+      '<label class="check"><input type="checkbox" data-act="inactive"' + (state.includeInactive ? ' checked' : '') + '> 졸업·전출 포함</label></div>';
+    if (!rates.rows.length) return html + '<p class="empty-note">해당하는 학생이 없어요.</p></section>';
+    html += '<div class="table-wrap"><table class="rate-table"><thead><tr><th scope="col" class="sticky">이름</th><th scope="col">연간</th>' +
+      rates.months.map(function (m) { return '<th scope="col">' + esc(monthLabel(m)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rates.rows.map(function (r) {
+        return '<tr>' + nameCell(r) + '<td class="year">' + formatRate(r.연간) + '</td>' +
+          r.월별.map(function (v) { return '<td>' + formatRate(v) + '</td>'; }).join('') + '</tr>';
+      }).join('') +
+      '</tbody></table></div><p class="table-note">출석 ÷ (출석+결석), 미입력과 집계 제외 주는 뺌</p>';
+    return html + '</section>';
+  }
+
+  function historyHtml() {
+    if (!history) return '<p class="loading">불러오는 중…</p>';
+    var h = history;
+    return '<h2 class="history-title">' + esc(h.이름 + ' · ' + h.반 + ' · 연간 ' + formatRate(h.연간)) + '</h2>' +
+      '<ul class="history-list">' + h.weeks.map(function (w) {
+        var note = w.제외사유 !== undefined ? ' (' + esc(w.제외사유) + ')' : '';
+        var otherClass = w.반 !== h.반 ? ' · ' + esc(w.반) : '';
+        var reason = '';
+        if (w.상태 === '결석') {
+          if (!h.reasonsShown) reason = '<span class="hist-reason">(사유: 관리자 보기에서만)</span>';
+          else if (w.사유) reason = '<span class="hist-reason">사유: ' + esc(w.사유) + '</span>';
+        }
+        return '<li class="hist"><span class="hist-date">' + esc(shortDate(w.날짜)) + '</span>' +
+          '<span class="hist-mark" aria-hidden="true">' + historyMark(w.상태) + '</span>' +
+          '<span class="hist-body"><span>' + esc(w.상태) + note + otherClass + '</span>' + reason + '</span></li>';
+      }).join('') + '</ul>';
+  }
+
+  function chartConfig(series) {
+    var tick = { color: '#5b6470', font: { size: 18 } };
+    return {
+      type: 'line',
+      data: {
+        labels: series.labels,
+        datasets: [{
+          data: series.values,
+          borderColor: CHART_COLOR, borderWidth: 2, borderJoinStyle: 'round', borderCapStyle: 'round',
+          backgroundColor: 'rgba(35, 78, 156, 0.10)', fill: true, tension: 0,
+          pointRadius: 4, pointHoverRadius: 6, pointHitRadius: 16,
+          pointBackgroundColor: CHART_COLOR, pointBorderColor: '#ffffff', pointBorderWidth: 2,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            displayColors: false, titleFont: { size: 16 }, bodyFont: { size: 18, weight: 'bold' },
+            callbacks: { label: function (ctx) { return '출석 ' + ctx.parsed.y + '명'; } },
+          },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: Object.assign({ maxRotation: 0, autoSkip: true }, tick) },
+          y: { beginAtZero: true, border: { display: false }, grid: { color: '#ebe7df' }, ticks: Object.assign({ precision: 0, maxTicksLimit: 5 }, tick) },
+        },
+      },
+    };
+  }
+
+  // 그래프 라이브러리는 처음 그릴 때 한 번만 불러온다. 못 불러오면 그래프 자리를 지우고 목록만 보인다.
+  function drawChart() {
+    var canvas = document.getElementById('trend-chart');
+    if (!canvas) return;
+    if (!chartLib) chartLib = loadScript(CHART_URL);
+    chartLib.then(function () {
+      if (document.getElementById('trend-chart') !== canvas) return;
+      if (chart) chart.destroy();
+      chart = new Chart(canvas, chartConfig(chartSeries(data.weekly)));
+    }, function () {
+      chartLib = null;
+      var figure = canvas.closest('figure');
+      if (figure) figure.parentNode.removeChild(figure);
+    });
   }
 
   function summaryHtml() {
@@ -130,13 +269,42 @@ var DashboardView = (function () {
 
   function bodyHtml() {
     if (state.tab === '요약') return summaryHtml();
-    return '<p class="loading">불러오는 중…</p>';
+    if (state.tab === '출석 인원') return countsHtml();
+    if (state.tab === '출석률') return ratesHtml();
+    return countsHtml() + ratesHtml();
   }
 
   function render() {
-    app().innerHTML = headerHtml() + filtersHtml() + tabsHtml() +
-      '<div class="dash-body">' + bodyHtml() + '</div>' +
-      '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+    if (chart) { chart.destroy(); chart = null; }
+    var footer = '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+    if (person) {
+      app().innerHTML = headerHtml() + '<button type="button" class="btn back-btn" data-act="back">← 돌아가기</button>' + historyHtml() + footer;
+      return;
+    }
+    app().innerHTML = headerHtml() + filtersHtml() + tabsHtml() + '<div class="dash-body">' + bodyHtml() + '</div>' + footer;
+    drawChart();
+  }
+
+  // 개인 이력. 열쇠를 보냈는데 사유를 못 받았으면 열쇠가 만료된 것이라 지운다.
+  function openPerson(studentId) {
+    person = studentId;
+    history = null;
+    hideError();
+    render();
+    window.scrollTo(0, 0);
+    var sentToken = adminToken();
+    var token = ++historyToken;
+    callServer('getPersonHistory', studentId, sentToken).then(function (result) {
+      if (token !== historyToken || person !== studentId) return;
+      if (sentToken && !result.reasonsShown) sessionStore.remove(ADMIN_TOKEN_KEY);
+      history = result;
+      render();
+    }, function (err) {
+      if (token !== historyToken) return;
+      person = null;
+      render();
+      showError(err.message);
+    });
   }
 
   // 필터가 그대로면 다시 부르지 않는다. 다시 부르는 동안에는 지금 화면을 흐리게 둔다.
@@ -172,7 +340,8 @@ var DashboardView = (function () {
       callServer('adminLogin', password).then(function (result) {
         sessionStore.set(ADMIN_TOKEN_KEY, result.token);
         hideError();
-        render();
+        if (person) openPerson(person);
+        else render();
       }, function (err) {
         showError(err.message);
       });
@@ -188,15 +357,22 @@ var DashboardView = (function () {
       load();
       return;
     }
+    var picked = target.getAttribute('data-person');
+    if (picked) { openPerson(picked); return; }
+    var mode = target.getAttribute('data-mode');
+    if (mode) { state.countMode = mode; render(); return; }
     var act = target.getAttribute('data-act');
     if (act === 'admin') loginAdmin();
     else if (act === 'retry') load();
+    else if (act === 'back') { person = null; history = null; render(); }
   }
 
   function onChange(event) {
     var act = event.target.getAttribute('data-act');
     var value = event.target.value;
-    if (act === 'period') {
+    if (act === 'inactive') {
+      state.includeInactive = event.target.checked;
+    } else if (act === 'period') {
       state.period = value;
       if (value === 'custom' && data) {
         state.from = data.range.from;

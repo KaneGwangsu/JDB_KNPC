@@ -24,6 +24,15 @@ test('buildFilter', () => {
     { period: 'custom', from: '2026-09-01', to: '2026-09-30', classKey: '1학년', kind: '학생', includeInactive: false });
   assert.deepEqual(plain(V.buildFilter(Object.assign({}, base, { tab: '행정팀' }))), { period: 'year', classKey: '', kind: '행정교사', includeInactive: false });
 });
+test('chartSeries는 집계 제외 주를 뺀다', () => {
+  const w = (날짜, excluded, 출석) => ({ 날짜, excluded, total: { 출석, 결석: 0, 미입력: 0 }, classes: [] });
+  assert.deepEqual(plain(V.chartSeries([w('2026-09-27', null, 150), w('2026-10-04', '수련회', 40), w('2026-10-11', null, 148)])),
+    { labels: ['09/27', '10/11'], values: [150, 148] });
+});
+test('monthlyLine과 weekLine', () => {
+  assert.equal(V.monthlyLine({ 월: '2026-10', 평균: 142.5, 주일수: 2 }), '10월 평균 142.5명');
+  assert.equal(V.weekLine({ 출석: 150, 결석: 20, 미입력: 9 }), '출석 150 · 결석 20 · 미입력 9');
+});
 test('기간과 탭 목록', () => {
   assert.deepEqual(plain(V.PERIOD_OPTIONS).map(o => o.label), ['이번 달', '최근 3개월', '올해', '직접 선택']);
   assert.deepEqual(plain(V.DASHBOARD_TABS), ['요약', '출석 인원', '출석률', '행정팀']);
