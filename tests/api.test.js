@@ -56,7 +56,9 @@ test('saveClassSheet: 두 번 저장해도 줄이 늘지 않는다', () => {
   assert.equal(rowsOf(ctx, C, W8).length, entries.length);
   entries[0].상태 = '';
   ctx.saveClassSheet(C, W8, entries);
-  assert.equal(rowsOf(ctx, C, W8).length, entries.length - 1);
+  const rows = rowsOf(ctx, C, W8);
+  assert.equal(rows.length, entries.length);
+  assert.equal(rows.find(r => r.학생ID === entries[0].학생ID).상태, '결석');
 });
 test('saveClassSheet: 잘못된 값과 잠금 대기 초과', () => {
   const ctx = fresh();

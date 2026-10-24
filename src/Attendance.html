@@ -34,9 +34,10 @@ function toggleStatus(member, status) {
   return next;
 }
 
+// 장기결석 학생만 빼고 모두 출석으로 바꾼다 (이미 결석으로 눌린 학생도).
 function markAllPresent(members) {
   return members.map(function (m) {
-    return m.상태 === '' && !m.장기결석 ? Object.assign({}, m, { 상태: '출석' }) : Object.assign({}, m);
+    return m.장기결석 ? Object.assign({}, m) : Object.assign({}, m, { 상태: '출석', 사유: '' });
   });
 }
 
@@ -73,7 +74,7 @@ function savedMessage(classKey, dateKey, saved) {
 }
 
 function pendingMessage(n) {
-  return n + '명이 아직 미입력이에요. 이대로 저장할까요?';
+  return n + '명이 아직 미입력이에요. 결석으로 저장할까요?';
 }
 
 function excludedMessage(reason) {

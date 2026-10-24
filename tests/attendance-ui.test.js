@@ -21,9 +21,9 @@ test('toggleStatus', () => {
   assert.deepEqual(plain(V.toggleStatus(m('S1', '결석', '감기'), '출석')), m('S1', '출석', ''));
   assert.equal(V.toggleStatus(m('S1', '', ''), '결석').상태, '결석');
 });
-test('markAllPresent는 미입력만, 장기결석은 빼고 바꾼다', () => {
-  const out = plain(V.markAllPresent([m('S1', ''), m('S2', '결석', '감기'), m('S3', '', '', true)]));
-  assert.deepEqual(out.map(x => x.상태), ['출석', '결석', '']);
+test('markAllPresent는 장기결석만 빼고 모두 출석으로 바꾸고 사유를 지운다', () => {
+  const out = plain(V.markAllPresent([m('S1', ''), m('S2', '결석', '감기'), m('S3', '', '', true), m('S4', '결석', '병원', true)]));
+  assert.deepEqual(out.map(x => [x.상태, x.사유]), [['출석', ''], ['출석', ''], ['', ''], ['결석', '병원']]);
 });
 test('countStatuses와 pendingCount', () => {
   const list = [m('S1', '출석'), m('S2', '결석'), m('S3', ''), m('S4', '', '', true)];
@@ -38,6 +38,6 @@ test('isDirty와 toEntries', () => {
 });
 test('정해진 문구', () => {
   assert.equal(V.savedMessage('1학년 1반', '2026-10-25', 6), '저장됐어요 · 1학년 1반 · 10월 25일 · 6명');
-  assert.equal(V.pendingMessage(2), '2명이 아직 미입력이에요. 이대로 저장할까요?');
+  assert.equal(V.pendingMessage(2), '2명이 아직 미입력이에요. 결석으로 저장할까요?');
   assert.equal(V.excludedMessage('여름수련회'), '이 주는 집계 제외 주예요 (여름수련회). 입력은 할 수 있어요.');
 });

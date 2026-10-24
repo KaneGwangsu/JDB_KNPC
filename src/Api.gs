@@ -73,7 +73,6 @@ function saveClassSheet(classKey, dateKey, entries) {
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
     if (plan.updates.length) updateRows('출석', plan.updates);
     if (plan.inserts.length) appendRows('출석', plan.inserts);
-    if (plan.deletes.length) deleteRows('출석', plan.deletes);
     return { saved: plan.saved, savedAt: savedAt };
   });
 }

@@ -270,8 +270,8 @@ function validateSunday(dateKey, startSunday, todayKey) {
   return null;
 }
 
-// 화면이 보낸 반 명단 전체의 상태를 기존 기록과 비교해, 바뀐 줄만 쓰기·고치기·지우기로 나눈다.
-// 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.
+// 화면이 보낸 반 명단 전체의 상태를 기존 기록과 비교해, 바뀐 줄만 새로 쓰기·고치기로 나눈다.
+// 미입력으로 보낸 학생은 결석으로 저장한다. 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.
 function planSave(p) {
   var rosterById = {};
   p.roster.forEach(function (m) { rosterById[m.학생ID] = m; });
@@ -283,28 +283,24 @@ function planSave(p) {
   p.entries.forEach(function (e) {
     var m = rosterById[e.학생ID];
     if (!m) { errors.push('명단에 없는 학생이 있어요 (' + e.학생ID + ')'); return; }
-    var status = e.상태 || '';
-    if (status !== '' && ATTENDANCE_STATUSES.indexOf(status) < 0) {
+    var asked = e.상태 || '';
+    if (asked !== '' && ATTENDANCE_STATUSES.indexOf(asked) < 0) {
       errors.push('출석 상태 값이 잘못됐어요 (' + e.학생ID + ')');
       return;
     }
-    var reason = status === '결석' ? normalizeCell(e.사유) : '';
+    var status = asked || '결석';
+    var reason = asked === '결석' ? normalizeCell(e.사유) : '';
     if (reason.length > MAX_REASON) {
       errors.push('사유는 ' + MAX_REASON + '자까지 쓸 수 있어요 (' + m.이름 + ')');
       return;
     }
     changes.push({ member: m, status: status, reason: reason });
   });
-  if (errors.length) return { errors: errors, inserts: [], updates: [], deletes: [], saved: 0 };
+  if (errors.length) return { errors: errors, inserts: [], updates: [], saved: 0 };
 
-  var plan = { errors: [], inserts: [], updates: [], deletes: [], saved: 0 };
+  var plan = { errors: [], inserts: [], updates: [], saved: changes.length };
   changes.forEach(function (c) {
     var old = existingById[c.member.학생ID];
-    if (c.status === '') {
-      if (old) plan.deletes.push(old._row);
-      return;
-    }
-    plan.saved += 1;
     if (old) {
       if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== c.reason) {
         plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: c.reason, 저장시각: p.savedAt }));
