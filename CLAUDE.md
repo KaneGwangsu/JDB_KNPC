@@ -3,7 +3,12 @@
 이 파일은 프로젝트 요구사항의 기준 문서다. 작업 전에 항상 참고하고, 결정이 바뀌면 이 파일부터 고친다.
 
 ## 진행 상태
-- 현재 단계: **1단계 구현 계획 검토 중 (코딩 전)**. 설계 문서 [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](docs/superpowers/specs/2026-10-24-attendance-webapp-design.md)는 승인받았고, 1단계 계획 [docs/superpowers/plans/2026-10-24-phase1-attendance-input.md](docs/superpowers/plans/2026-10-24-phase1-attendance-input.md)의 검토와 실행 방식 선택을 기다리는 중이다.
+- 현재 단계: **1단계 출석 입력 구현 완료, 실제 배포 확인 대기, 2단계 대시보드 계획 전**.
+  - 설계 문서: [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](docs/superpowers/specs/2026-10-24-attendance-webapp-design.md)
+  - 1단계 계획: [docs/superpowers/plans/2026-10-24-phase1-attendance-input.md](docs/superpowers/plans/2026-10-24-phase1-attendance-input.md)
+  - 배포 안내 (비개발자용): [docs/배포안내.md](docs/배포안내.md)
+  - 작업 브랜치: `phase1-attendance-input` (main에는 문서만 있음)
+- 미리보기: `.claude/launch.json`의 `preview` (http://localhost:5173/index.html, `?page=`, `?fail=함수이름`, `?busy=1`)
 - 코드는 `src/`(Apps Script 편집기에 붙여 넣는 파일), 테스트는 `tests/`(`npm test`), 미리보기 도구는 `dev/`에 둔다.
 - 시트 구조, 계산 규칙, 화면 동작의 자세한 내용은 설계 문서를 따른다.
 - 승인 후 순서: 설계 문서 작성 → 구현 계획 → 1단계 출석 입력 → 2단계 대시보드 → 3단계 명단 관리
