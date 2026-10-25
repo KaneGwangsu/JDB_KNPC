@@ -25,6 +25,8 @@ function cacheGet_(key) { return backend_().cacheGet(key); }
 function cachePut_(key, value, seconds) { return backend_().cachePut(key, value, seconds); }
 function cacheRemove_(key) { return backend_().cacheRemove(key); }
 function newToken_() { return backend_().newToken(); }
+// 지금 스프레드시트 파일을 같은 폴더에 복사하고 복사본 주소를 돌려준다 (명단 교체 전 보관용).
+function copySpreadsheet_(name) { return backend_().copySpreadsheet(name); }
 
 // ── 대시보드 서버 기억 ───────────────────────────────
 // getDashboardData 결과를 5분 기억한다. 한 칸에 100KB까지라 조각으로 나눠 넣는다.
@@ -204,5 +206,11 @@ function createSheetBackend_() {
     cachePut: function (key, value, seconds) { CacheService.getScriptCache().put(key, value, seconds); },
     cacheRemove: function (key) { CacheService.getScriptCache().remove(key); },
     newToken: function () { return Utilities.getUuid(); },
+    copySpreadsheet: function (name) {
+      var file = DriveApp.getFileById(ss.getId());
+      var parents = file.getParents();
+      var copy = parents.hasNext() ? file.makeCopy(name, parents.next()) : file.makeCopy(name);
+      return copy.getUrl();
+    },
   };
 }

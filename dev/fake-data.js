@@ -72,5 +72,13 @@ function createFakeBackend(tables, opts) {
   backend.cachePut = function (key, value) { backend.cache[key] = String(value); };
   backend.cacheRemove = function (key) { delete backend.cache[key]; };
   backend.newToken = function () { issued += 1; return 'token-' + issued; };
+
+  // 보관 복사(DriveApp) 흉내. opts.copyFails면 실패하고, 아니면 복사한 이름을 copies에 남긴다.
+  backend.copies = [];
+  backend.copySpreadsheet = function (name) {
+    if (opts.copyFails) throw new Error('복사 실패');
+    backend.copies.push(name);
+    return 'https://example.test/archive/' + name;
+  };
   return backend;
 }

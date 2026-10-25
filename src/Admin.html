@@ -113,6 +113,59 @@ function sundayField(data) {
     optionsHtml(sundayOptions(data), data.defaultSunday) + '</select>';
 }
 
+// ── 명단 교체 ──
+var XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+var ADMIN_ROSTER_HEADERS = ['구분', '이름', '학년', '반', '담당교사'];
+var ADMIN_ROSTER_SHEET = '출석명단';
+
+function rosterCell(value) {
+  return String(value === null || value === undefined ? '' : value).trim();
+}
+
+// header = 열 이름 줄, body = 나머지 줄, firstRow = body 첫 줄의 줄 번호.
+// 열 이름에 있는 칸만 담아서, 빠진 열은 서버가 "열 이름이 달라요"로 알려 준다.
+function rosterRows(header, body, firstRow) {
+  var names = header.map(rosterCell);
+  var out = [];
+  body.forEach(function (line, i) {
+    var cells = (line || []).map(rosterCell);
+    if (cells.every(function (c) { return c === ''; })) return;
+    var row = {};
+    ADMIN_ROSTER_HEADERS.forEach(function (h) {
+      var at = names.indexOf(h);
+      if (at >= 0) row[h] = cells[at] || '';
+    });
+    // 엑셀에서 학년을 숫자(1, 2, 3)로 적은 경우
+    if (/^[123]$/.test(row.학년)) row.학년 += '학년';
+    row._row = firstRow + i;
+    out.push(row);
+  });
+  return out;
+}
+
+// aoa = SheetJS sheet_to_json(ws, { header: 1, raw: false, defval: '' })의 2차원 배열. 1행은 열 이름.
+function rowsFromSheet(aoa) {
+  if (!aoa || !aoa.length) return [];
+  return rosterRows(aoa[0], aoa.slice(1), 2);
+}
+
+// 엑셀에서 복사해 붙여 넣은 글자(탭과 줄바꿈). 첫 줄이 "구분"으로 시작하면 열 이름 줄로 본다.
+// 열 이름 줄이 없으면 열 순서를 구분, 이름, 학년, 반, 담당교사로 보고, 줄 번호는 붙여 넣은 줄 순서다.
+function rowsFromPaste(text) {
+  var lines = String(text || '').split(/\r?\n/).map(function (line) { return line.split('\t'); });
+  if (rosterCell(lines[0][0]) === '구분') return rosterRows(lines[0], lines.slice(1), 2);
+  return rosterRows(ADMIN_ROSTER_HEADERS, lines, 1);
+}
+
+function rosterCountsText(counts) {
+  return '학생 ' + counts.학생 + '명, 행정교사 ' + counts.행정교사 + '명, 담임교사 ' + counts.담임교사 + '명, 반 ' + counts.반 + '개';
+}
+
+function replaceConfirm(currentYear, settings, counts) {
+  return '지금 파일을 "' + currentYear + ' 출석부(보관)"으로 복사해 둔 뒤, 학생·반·출석·변경이력·집계 제외 주를 모두 비우고 새 명단(' +
+    rosterCountsText(counts) + ')을 넣어요. ' + settings.학년도 + '학년도는 ' + formatShortDate(settings.시작주일) + ' 주일부터예요. 바꿀까요?';
+}
+
 var AdminView = (function () {
   var data = null;
   var exc = null;
@@ -122,6 +175,9 @@ var AdminView = (function () {
   var withEmpty = false;
   var bound = false;
   var busy = false;
+  // 명단 교체 탭: 학년도·시작주일, 읽은 줄, 미리 확인 결과, 붙여넣기 칸을 보일지, 보관 파일 주소
+  var rep = { year: null, start: '', source: '', rows: null, preview: null, paste: false, pasteText: '', archiveUrl: '' };
+  var previewSeq = 0;
 
   function app() { return document.getElementById('app'); }
 
@@ -191,16 +247,16 @@ var AdminView = (function () {
     }, fail);
   }
 
-  // 쓰기 하나: 서버 호출 → 완료 표시 → 다시 불러오기
-  function write(name, args) {
+  // 쓰기 하나: 서버 호출 → 완료 표시 → 다시 불러오기. 성공하면 서버 결과로, 실패하면 빈 값으로 끝난다.
+  function write(name, args, message) {
     if (busy) return Promise.resolve();
     busy = true;
     hideError();
     var token = adminKey.get();
-    return callServer.apply(null, [name, token].concat(args)).then(function () {
+    return callServer.apply(null, [name, token].concat(args)).then(function (result) {
       busy = false;
-      showSaved('바꿨어요');
-      return reload();
+      showSaved(message || '바꿨어요');
+      return reload().then(function () { return result; });
     }, function (err) {
       busy = false;
       fail(err);
@@ -217,7 +273,7 @@ var AdminView = (function () {
     if (tab === 'roster') html += rosterHtml();
     else if (tab === 'exceptions') html += exceptionsHtml();
     else if (tab === 'excluded') html += excludedHtml();
-    else html += '<p class="empty">준비 중이에요</p>';
+    else html += replaceHtml();
     html += links();
     app().innerHTML = html;
   }
@@ -297,6 +353,35 @@ var AdminView = (function () {
     return html;
   }
 
+  function replaceHtml() {
+    if (rep.year === null) rep.year = String(Number(data.학년도) + 1);
+    var html = '<p class="lead">새 학년 명단 엑셀 파일로 바꿔요. 지금 파일은 보관 파일로 복사해 두어요.</p>' +
+      '<label class="admin-label">학년도<input class="dialog-input" type="text" inputmode="numeric" maxlength="4" data-act="rep-year" value="' + esc(rep.year) + '"></label>' +
+      '<label class="admin-label">시작주일<input class="dialog-input" type="date" data-act="rep-start" value="' + esc(rep.start) + '"></label>';
+    if (rep.paste) {
+      html += '<p class="notice admin-gap">엑셀 파일을 읽는 도구를 불러오지 못했어요. 엑셀에서 A~E열(구분, 이름, 학년, 반, 담당교사)을 복사해 아래에 붙여 넣어 주세요.</p>' +
+        '<textarea class="dialog-input admin-paste" data-field="paste" aria-label="명단 붙여 넣기">' + esc(rep.pasteText) + '</textarea>' +
+        '<button type="button" class="btn btn-block admin-gap" data-act="rep-paste">확인</button>';
+    } else {
+      html += '<label class="admin-label">명단 엑셀 파일 (.xlsx)<input class="dialog-input admin-file" type="file" accept=".xlsx" data-act="rep-file"></label>';
+    }
+    if (rep.rows && !rep.preview) html += '<p class="loading">확인하는 중이에요</p>';
+    if (rep.preview) {
+      html += '<h2 class="admin-h2">미리 확인' + (rep.source ? ' · ' + esc(rep.source) : '') + '</h2>';
+      if (!rep.preview.errors.length) html += '<p class="admin-count">' + esc(rosterCountsText(rep.preview.counts)) + '</p>';
+      else {
+        html += '<p class="notice">고칠 곳이 ' + rep.preview.errors.length + '개 있어요. 고친 뒤 다시 확인해 주세요.</p>' +
+          '<ul class="admin-errors">' + rep.preview.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>';
+      }
+    }
+    var ready = !!rep.preview && !rep.preview.errors.length;
+    html += '<button type="button" class="btn btn-primary btn-block admin-gap" data-act="rep-replace"' + (ready ? '' : ' disabled') + '>교체하기</button>';
+    if (rep.archiveUrl) {
+      html += '<p class="link-row"><a class="link" href="' + esc(rep.archiveUrl) + '" target="_blank" rel="noopener">지난 명단 보관 파일 열기</a></p>';
+    }
+    return html;
+  }
+
   // ── 버튼 ──
 
   function findPerson(id) {
@@ -308,6 +393,9 @@ var AdminView = (function () {
     if (act === 'pick-class') { classKey = event.target.value; render(); }
     else if (act === 'pick-exc-class') { excClass = event.target.value; render(); }
     else if (act === 'toggle-empty') { withEmpty = event.target.checked; render(); }
+    else if (act === 'rep-year') { rep.year = event.target.value.trim(); repPreview(); }
+    else if (act === 'rep-start') { rep.start = event.target.value; repPreview(); }
+    else if (act === 'rep-file') readFile(event.target.files && event.target.files[0]);
   }
 
   function onSubmit(event) {
@@ -334,6 +422,8 @@ var AdminView = (function () {
     else if (act === 'approve') setException(id, date, true);
     else if (act === 'cancel-exc') setException(id, date, false);
     else if (act === 'del-excluded') delExcluded(date);
+    else if (act === 'rep-paste') readPaste();
+    else if (act === 'rep-replace') replaceRoster();
   }
 
   function switchTab(id) {
@@ -429,6 +519,85 @@ var AdminView = (function () {
   function delExcluded(date) {
     confirmDialog(formatSundayLabel(date) + ' 집계 제외를 지울까요?', '지우기', '취소').then(function (ok) {
       if (ok) write('removeExcludedWeek', [date]);
+    });
+  }
+
+  // ── 명단 교체 ──
+
+  function repSettings() {
+    return { 학년도: rep.year, 시작주일: rep.start };
+  }
+
+  // SheetJS는 처음 한 번만 불러온다.
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    return loadScript(XLSX_URL).then(function () {
+      if (!window.XLSX) throw new Error('불러오지 못했어요');
+      return window.XLSX;
+    });
+  }
+
+  // 못 불러오면 붙여넣기 칸으로 바꾼다.
+  function readFile(file) {
+    if (!file) return;
+    hideError();
+    loadXlsx().then(function (XLSX) {
+      return file.arrayBuffer().then(function (buffer) {
+        var book;
+        try {
+          book = XLSX.read(buffer, { type: 'array' });
+        } catch (e) {
+          showError('엑셀 파일을 읽지 못했어요. .xlsx 파일인지 확인해 주세요.');
+          return;
+        }
+        var sheet = book.Sheets[ADMIN_ROSTER_SHEET] || book.Sheets[book.SheetNames[0]];
+        var aoa = sheet ? XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' }) : [];
+        setRows(rowsFromSheet(aoa), file.name);
+      });
+    }, function () {
+      rep.paste = true;
+      render();
+    });
+  }
+
+  function readPaste() {
+    var box = app().querySelector('[data-field="paste"]');
+    var text = box ? box.value : '';
+    if (!text.trim()) { if (box) box.focus(); return; }
+    rep.pasteText = text;
+    setRows(rowsFromPaste(text), '붙여 넣은 명단');
+  }
+
+  function setRows(rows, source) {
+    rep.rows = rows;
+    rep.source = source;
+    rep.archiveUrl = '';
+    repPreview();
+  }
+
+  // 학년도·시작주일이나 명단이 바뀔 때마다 서버에 다시 물어본다. 늦게 온 옛 답은 버린다.
+  function repPreview() {
+    rep.preview = null;
+    if (!rep.rows) return;
+    var seq = ++previewSeq;
+    render();
+    callServer('previewRoster', adminKey.get(), rep.rows, repSettings()).then(function (result) {
+      if (seq !== previewSeq) return;
+      rep.preview = result;
+      if (tab === 'replace') render();
+    }, fail);
+  }
+
+  function replaceRoster() {
+    if (!rep.preview || rep.preview.errors.length) return;
+    var settings = repSettings();
+    confirmDialog(replaceConfirm(data.학년도, settings, rep.preview.counts), '교체하기', '취소').then(function (ok) {
+      if (!ok) return;
+      write('replaceRoster', [rep.rows, settings], '명단을 바꿨어요').then(function (result) {
+        if (!result) return;
+        rep = { year: null, start: '', source: '', rows: null, preview: null, paste: rep.paste, pasteText: '', archiveUrl: result.archiveUrl };
+        render();
+      });
     });
   }
 

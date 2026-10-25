@@ -66,3 +66,24 @@ test('exceptionRows', () => {
   assert.deepEqual(plain(V.exceptionRows(data, 'B', true)).todo.map(r => r.학생ID), ['S3']);
   assert.equal(V.exceptionConfirm({ 표시이름: '가온', 날짜: '2026-10-18', count: 1 }), '가온 10월 18일 결석을 출석으로 인정할까요? (인정 2/2)');
 });
+test('rowsFromSheet: 빈 줄·공백·숫자 학년', () => {
+  const aoa = [['구분', '이름 ', '학년', '반', '담당교사'], ['학생', ' 가 ', '1', '1반', '김선생'], ['', '', '', '', ''], ['행정교사', '나', '', '행정팀', '나']];
+  assert.deepEqual(plain(V.rowsFromSheet(aoa)), [
+    { 구분: '학생', 이름: '가', 학년: '1학년', 반: '1반', 담당교사: '김선생', _row: 2 },
+    { 구분: '행정교사', 이름: '나', 학년: '', 반: '행정팀', 담당교사: '나', _row: 4 },
+  ]);
+});
+test('rowsFromPaste: 열 이름 줄이 있어도 없어도', () => {
+  assert.equal(V.rowsFromPaste('구분\t이름\t학년\t반\t담당교사\n학생\t가\t1학년\t1반\t김').length, 1);
+  assert.equal(V.rowsFromPaste('학생\t가\t1학년\t1반\t김\n학생\t나\t1학년\t1반\t김\n').length, 2);
+  assert.deepEqual(plain(V.rowsFromPaste('학생\t가\t2\t1반\t김\r\n')), [{ 구분: '학생', 이름: '가', 학년: '2학년', 반: '1반', 담당교사: '김', _row: 1 }]);
+});
+test('XLSX_URL', () => {
+  assert.equal(V.XLSX_URL, 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+});
+test('명단 교체 문구', () => {
+  const counts = { 학생: 179, 행정교사: 10, 담임교사: 26, 반: 27 };
+  assert.equal(V.rosterCountsText(counts), '학생 179명, 행정교사 10명, 담임교사 26명, 반 27개');
+  assert.equal(V.replaceConfirm('2026', { 학년도: '2027', 시작주일: '2027-01-03' }, counts),
+    '지금 파일을 "2026 출석부(보관)"으로 복사해 둔 뒤, 학생·반·출석·변경이력·집계 제외 주를 모두 비우고 새 명단(학생 179명, 행정교사 10명, 담임교사 26명, 반 27개)을 넣어요. 2027학년도는 1월 3일 주일부터예요. 바꿀까요?');
+});

@@ -8,7 +8,7 @@ const path = require('path');
 const SRC = path.join(__dirname, '..', 'src');
 const PUBLIC = ['doGet', 'include', 'onOpen', 'menuSetup', 'menuImportRoster', 'menuLoadTestData', 'getAppInfo', 'getClassSheet', 'saveClassSheet', 'adminLogin', 'getDashboardData', 'getAbsenceReasons', 'addNewFriend',
   'getAdminData', 'adminAddPerson', 'adminMovePerson', 'adminRemovePerson', 'adminRestorePerson', 'adminRenamePerson',
-  'getExceptionData', 'setException', 'addExcludedWeek', 'removeExcludedWeek'];
+  'getExceptionData', 'setException', 'addExcludedWeek', 'removeExcludedWeek', 'previewRoster', 'replaceRoster'];
 // 시트·저장소를 건드리지 않는 순수 함수 파일. 공개돼도 받은 값으로 계산만 한다.
 const PURE_FILES = ['Rules.gs', 'TestData.gs', 'Stats.gs'];
 

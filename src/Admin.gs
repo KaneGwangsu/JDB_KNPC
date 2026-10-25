@@ -234,3 +234,58 @@ function removeExcludedWeek(token, dateKey) {
     return { 날짜: dateKey };
   });
 }
+
+// ── 명단 교체 (새 학년도 엑셀) ───────────────────────
+
+var ARCHIVE_FAIL_MESSAGE = '보관 파일을 만들지 못해서 교체를 멈췄어요. 아무것도 바뀌지 않았어요.';
+
+// rows = 화면이 엑셀에서 읽은 줄({ 구분, 이름, 학년, 반, 담당교사, _row }), settings = { 학년도, 시작주일 }.
+// 새 학년도는 앞으로 올 수 있으므로 시작주일은 주일인지만 본다.
+function checkRoster_(rows, settings) {
+  rows = rows || [];
+  settings = settings || {};
+  var year = normalizeCell(settings.학년도);
+  var start = normalizeCell(settings.시작주일);
+  var errors = [];
+  if (!/^\d{4}$/.test(year)) errors.push('학년도를 4자리로 넣어 주세요');
+  if (!isSundayKey(start)) errors.push('시작주일은 주일 날짜로 골라 주세요');
+  var headerErrors = validateRosterHeader(Object.keys(rows[0] || {}));
+  if (headerErrors.length) return { errors: errors.concat(headerErrors), year: year, start: start, built: null };
+  var built = buildRoster(rows, start, nowStamp_());
+  return { errors: errors.concat(built.errors), year: year, start: start, built: built };
+}
+
+function rosterCounts_(built) {
+  var counts = { 학생: 0, 행정교사: 0, 담임교사: 0, 반: built ? built.classes.length : 0 };
+  if (built) built.students.forEach(function (s) { counts[s.구분] += 1; });
+  return counts;
+}
+
+// 검사만 하고 아무것도 쓰지 않는다.
+function previewRoster(token, rows, settings) {
+  requireAdmin_(token);
+  var checked = checkRoster_(rows, settings);
+  return { errors: checked.errors, counts: rosterCounts_(checked.errors.length ? null : checked.built) };
+}
+
+// 지금 파일을 "<지금 학년도> 출석부(보관)"으로 복사한 뒤에만 비우고 새 명단을 넣는다.
+// 복사가 실패하면 아무것도 쓰지 않고 멈춘다.
+function replaceRoster(token, rows, settings) {
+  return adminWrite_(token, function () {
+    var checked = checkRoster_(rows, settings);
+    if (checked.errors.length) throw new Error(errorSummary_(checked.errors));
+    var archiveUrl;
+    try {
+      archiveUrl = copySpreadsheet_(readSettings_().학년도 + ' 출석부(보관)');
+    } catch (e) {
+      throw new Error(ARCHIVE_FAIL_MESSAGE);
+    }
+    replaceRows_('반', checked.built.classes);
+    replaceRows_('학생', checked.built.students);
+    replaceRows_('변경이력', checked.built.history);
+    replaceRows_('출석', []);
+    replaceRows_('집계제외주', []);
+    writeSettings_({ 학년도: checked.year, 시작주일: checked.start });
+    return { archiveUrl: archiveUrl, counts: rosterCounts_(checked.built) };
+  });
+}
