@@ -29,9 +29,10 @@ test('관리자 함수는 열쇠 없이 막힌다', () => {
 test('planMove: 같은 반은 막고, 학생 학년과 담임 담당교사를 맞춘다', () => {
   const ctx = load(['src/Rules.gs']);
   const classRows = [
-    { 반: '1학년 1반', 학년: '1학년', 담당교사: '김담임', _row: 2 },
-    { 반: '2학년 1반', 학년: '2학년', 담당교사: '이담임', _row: 3 },
-    { 반: '새친구반', 학년: '', 담당교사: '박담임', _row: 4 },
+    { 반: '1학년 1반', 학년: '1학년', 담당교사: '김담임', 구분: '학생', _row: 2 },
+    { 반: '2학년 1반', 학년: '2학년', 담당교사: '이담임', 구분: '학생', _row: 3 },
+    { 반: '새친구반', 학년: '', 담당교사: '박담임', 구분: '학생', _row: 4 },
+    { 반: '행정팀', 학년: '', 담당교사: '박담임', 구분: '행정교사', _row: 7 },
   ];
   const kid = { 학생ID: 'S0001', 구분: '학생', 이름: '가', 학년: '1학년', 반: '1학년 1반', _row: 5 };
   const base = { classRows, dateKey: W8, stamp: '2026-10-24 15:00' };
@@ -40,6 +41,7 @@ test('planMove: 같은 반은 막고, 학생 학년과 담임 담당교사를 �
   assert.deepEqual([toGrade.student.반, toGrade.student.학년, toGrade.classUpdates.length], ['2학년 1반', '2학년', 0]);
   assert.deepEqual(toGrade.history, { 처리일시: '2026-10-24 15:00', 학생ID: 'S0001', 이름: '가', 종류: '반이동', 이전: '1학년 1반', 이후: '2학년 1반', 적용주일: W8, 처리자: '관리자' });
   assert.equal(plain(ctx.planMove(Object.assign({ person: kid, target: classRows[2] }, base))).student.학년, '1학년');
+  assert.deepEqual(plain(ctx.planMove(Object.assign({ person: kid, target: classRows[3] }, base))).errors, ['그 반에는 학생을(를) 넣을 수 없어요']);
   const teacher = { 학생ID: 'H0001', 구분: '담임교사', 이름: '김담임', 학년: '1학년', 반: '1학년 1반', _row: 6 };
   const moved = plain(ctx.planMove(Object.assign({ person: teacher, target: classRows[2] }, base)));
   assert.equal(moved.student.학년, '');
@@ -106,12 +108,49 @@ test('빼기와 다시 넣기', () => {
   assert.throws(() => ctx.adminRestorePerson(T, id, W8), { message: '명단에 있는 사람이에요' });
   const kinds = plain(ctx.readTable_('변경이력')).filter(e => e.학생ID === id && e.처리자 === '관리자').map(e => [e.종류, e.적용주일]);
   assert.deepEqual(kinds, [['빼기', W8], ['다시넣기', W8]]);
-  // 뺀 주일보다 앞 주일로 다시 넣으면 소속 계산이 꼬이므로 막는다.
+  // 마지막으로 바뀐 주일(뺀 주일)보다 앞 주일로 다시 넣으면 소속 계산이 꼬이므로 막는다.
   const r = d.cases.removed;
-  assert.throws(() => ctx.adminRestorePerson(T, r, '2026-09-27'), /2026-10-11/);
+  assert.throws(() => ctx.adminRestorePerson(T, r, '2026-09-27'), /10월 11일 주일에 마지막으로 바뀌었어요/);
   ctx.adminRestorePerson(T, r, W8);
   assert.ok(inSheet(ctx, '2학년 2반', W8, r));
   assert.ok(!inSheet(ctx, '2학년 2반', '2026-10-11', r));
+});
+
+test('같은 주일·같은 분에 빼고 다시 넣어도 앞 주 명단은 그대로', () => {
+  const ctx = fresh(); const T = token(ctx);
+  const id = emptyClassStudent(ctx);
+  ctx.adminRemovePerson(T, id, W8);
+  ctx.adminRestorePerson(T, id, W8);
+  // 출석 줄 없이 소속만으로 보도록 그 사람의 출석 기록은 빼고 본다.
+  const data = { students: ctx.readTable_('학생'), history: ctx.readTable_('변경이력'), attendance: [] };
+  assert.ok(plain(ctx.rosterAt(data, d.cases.emptyClass, '2026-10-11')).some(m => m.학생ID === id));
+  assert.ok(plain(ctx.rosterAt(data, d.cases.emptyClass, W8)).some(m => m.학생ID === id));
+});
+
+test('마지막 소속 변경보다 앞 주일로는 옮기거나 빼지 못한다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  const id = emptyClassStudent(ctx);
+  ctx.adminMovePerson(T, id, '3학년 5반', W8);
+  assert.throws(() => ctx.adminMovePerson(T, id, '3학년 4반', '2026-10-11'), /10월 18일 주일에 마지막으로 바뀌었어요/);
+  assert.throws(() => ctx.adminRemovePerson(T, id, '2026-10-11'), /10월 18일 주일에 마지막으로 바뀌었어요/);
+  assert.equal(person(ctx, id).반, '3학년 5반');
+  const data = { students: ctx.readTable_('학생'), history: ctx.readTable_('변경이력'), attendance: [] };
+  assert.ok(plain(ctx.rosterAt(data, '3학년 6반', '2026-09-06')).some(m => m.학생ID === id));
+  ctx.adminMovePerson(T, id, '3학년 4반', W8);
+  assert.equal(person(ctx, id).반, '3학년 4반');
+});
+
+test('학생은 행정교사 반에, 행정교사는 학생 반에 넣거나 옮길 수 없다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  assert.throws(() => ctx.adminAddPerson(T, { 구분: '학생', 이름: '가', 학년: '1학년', 반: '행정팀' }, W8), /그 반에는 학생을\(를\) 넣을 수 없어요/);
+  assert.throws(() => ctx.adminAddPerson(T, { 구분: '행정교사', 이름: '가', 학년: '', 반: '1학년 1반' }, W8), /그 반에는 행정교사을\(를\) 넣을 수 없어요/);
+  const kid = emptyClassStudent(ctx);
+  assert.throws(() => ctx.adminMovePerson(T, kid, '행정팀', W8), /그 반에는 학생을\(를\) 넣을 수 없어요/);
+  const admin = ctx.readTable_('학생').find(s => s.구분 === '행정교사');
+  assert.throws(() => ctx.adminMovePerson(T, admin.학생ID, '1학년 1반', W8), /그 반에는 행정교사을\(를\) 넣을 수 없어요/);
+  const h = ctx.readTable_('학생').find(s => s.구분 === '담임교사' && s.반 === '1학년 1반');
+  ctx.adminMovePerson(T, h.학생ID, '행정팀', W8);
+  assert.equal(person(ctx, h.학생ID).반, '행정팀');
 });
 
 test('이름 고치기: 학생 탭만 바뀌고 지난 출석 줄 이름은 그대로', () => {
@@ -174,7 +213,27 @@ test('예외주차 추가·삭제가 대시보드에 반영된다', () => {
   assert.ok(!plain(ctx.getDashboardData()).excluded.some(e => e.week === '2026-10-11'));
   assert.ok(plain(ctx.getDashboardData()).excluded.some(e => e.week === '2026-10-04'));
   assert.throws(() => ctx.addExcludedWeek(T, '2026-10-12', 'x'), { message: '학년도 안의 주일을 골라 주세요' });
-  assert.throws(() => ctx.addExcludedWeek(T, '2026-10-25', 'x'), { message: '학년도 안의 주일을 골라 주세요' });
+  assert.throws(() => ctx.addExcludedWeek(T, '2026-08-23', 'x'), { message: '학년도 안의 주일을 골라 주세요' });
+});
+
+test('예외주차는 앞으로 올 주일도 미리 넣고 지울 수 있다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  ctx.addExcludedWeek(T, '2026-11-15', '수련회');
+  assert.ok(plain(ctx.getDashboardData()).excluded.some(e => e.week === '2026-11-15'));
+  assert.ok(plain(ctx.getAdminData(T)).excluded.some(e => e.날짜 === '2026-11-15'));
+  ctx.removeExcludedWeek(T, '2026-11-15');
+  assert.ok(!ctx.readTable_('집계제외주').some(e => e.날짜 === '2026-11-15'));
+  assert.throws(() => ctx.addExcludedWeek(T, '2026-11-16', 'x'), { message: '학년도 안의 주일을 골라 주세요' });
+  assert.throws(() => ctx.removeExcludedWeek(T, '2026-11-16'), { message: '학년도 안의 주일을 골라 주세요' });
+  // 학생 일(반 이동 등)은 여전히 지난 주일까지만
+  assert.throws(() => ctx.adminRemovePerson(T, d.cases.streak, '2026-10-25'), { message: '학년도 안의 주일을 골라 주세요' });
+});
+
+test('getAdminData: 예외주차 고르기용 다음 26주일', () => {
+  const ctx = fresh();
+  const p = plain(ctx.getAdminData(token(ctx)));
+  assert.equal(p.upcomingSundays.length, 26);
+  assert.deepEqual([p.upcomingSundays[0], p.upcomingSundays[25]], ['2026-10-25', '2027-04-18']);
 });
 
 test('getAdminData: 뺀 사람과 장기결석 표시', () => {

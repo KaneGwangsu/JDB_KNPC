@@ -13,6 +13,20 @@ function requireSunday_(dateKey) {
   if (validateSunday(dateKey, readSettings_().시작주일, todayKey_())) throw new Error(ADMIN_DATE_MESSAGE);
 }
 
+// 예외주차는 앞으로 올 주일도 미리 넣을 수 있다 (시작주일 이후의 주일이면 됨).
+function requireYearSunday_(dateKey) {
+  if (!isSundayKey(dateKey) || dateKey < readSettings_().시작주일) throw new Error(ADMIN_DATE_MESSAGE);
+}
+
+// 마지막 소속 변경보다 앞 주일로 옮기거나 빼거나 다시 넣으면 그 사이 소속을 되돌려 셀 수 없으므로 막는다.
+function requireAfterLastChange_(person, dateKey) {
+  var last = lastMembershipChange(readTable_('변경이력'), person.학생ID);
+  if (last && dateKey < last) {
+    var name = displayNameMap(readTable_('학생'))[person.학생ID] || person.이름;
+    throw new Error(name + '은 ' + monthDayLabel_(last) + ' 주일에 마지막으로 바뀌었어요. 그날이나 그 뒤 주일을 골라 주세요');
+  }
+}
+
 function findPerson_(id) {
   var found = readTable_('학생').find(function (s) { return s.학생ID === id; });
   if (!found) throw new Error('없는 사람이에요. 화면을 새로 불러 주세요.');
@@ -52,6 +66,7 @@ function getAdminData(token) {
     기준: { 장기결석: settings.장기결석기준, 등반: settings.등반기준 },
     defaultSunday: sunday,
     sundays: sundaysBetween(settings.시작주일, sunday),
+    upcomingSundays: sundaysBetween(addWeeks(sunday, 1), addWeeks(sunday, 26)),
     classes: sortedClasses_(),
     people: marked.map(function (s) {
       return {
@@ -91,6 +106,7 @@ function adminMovePerson(token, id, classKey, dateKey) {
     requireSunday_(dateKey);
     var person = findPerson_(id);
     findClass_(classKey);
+    requireAfterLastChange_(person, dateKey);
     var classRows = readTable_('반');
     var plan = planMove({
       person: person,
@@ -112,19 +128,19 @@ function adminRemovePerson(token, id, dateKey) {
     requireSunday_(dateKey);
     var person = findPerson_(id);
     if (person.뺀주일) throw new Error('이미 명단에서 빠져 있어요');
+    requireAfterLastChange_(person, dateKey);
     updateRows_('학생', [Object.assign({}, person, { 뺀주일: dateKey })]);
     adminHistory_(person, '빼기', '', '', dateKey);
     return { 학생ID: id };
   });
 }
 
-// 뺀 주일보다 앞 주일로 다시 넣으면 그 사이 소속을 되돌려 셀 수 없으므로 막는다.
 function adminRestorePerson(token, id, dateKey) {
   return adminWrite_(token, function () {
     requireSunday_(dateKey);
     var person = findPerson_(id);
     if (!person.뺀주일) throw new Error('명단에 있는 사람이에요');
-    if (dateKey < person.뺀주일) throw new Error('뺀 주일(' + person.뺀주일 + ') 이후의 주일을 골라 주세요');
+    requireAfterLastChange_(person, dateKey);
     updateRows_('학생', [Object.assign({}, person, { 뺀주일: '' })]);
     adminHistory_(person, '다시넣기', '', '', dateKey);
     return { 학생ID: id };
@@ -199,7 +215,7 @@ function setException(token, id, dateKey, on) {
 // 이미 있는 주일이면 사유만 바꾼다.
 function addExcludedWeek(token, dateKey, reason) {
   return adminWrite_(token, function () {
-    requireSunday_(dateKey);
+    requireYearSunday_(dateKey);
     var text = normalizeCell(reason);
     var found = readTable_('집계제외주').find(function (e) { return e.날짜 === dateKey; });
     if (found) updateRows_('집계제외주', [Object.assign({}, found, { 사유: text })]);
@@ -210,7 +226,7 @@ function addExcludedWeek(token, dateKey, reason) {
 
 function removeExcludedWeek(token, dateKey) {
   return adminWrite_(token, function () {
-    requireSunday_(dateKey);
+    requireYearSunday_(dateKey);
     var rows = readTable_('집계제외주')
       .filter(function (e) { return e.날짜 === dateKey; })
       .map(function (e) { return e._row; });

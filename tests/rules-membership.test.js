@@ -82,3 +82,15 @@ test('rosterAt: 담임교사가 맨 위', () => {
   const d2 = Object.assign({}, data, { students: data.students.concat([{ 학생ID: 'H1', 구분: '담임교사', 이름: '하선생', 학년: '1학년', 반: '1학년 1반', 뺀주일: '', 등록일: '2026-01-04' }]) });
   assert.equal(R.rosterAt(d2, '1학년 1반', '2026-10-04')[0].학생ID, 'H1');
 });
+
+test('membershipAt: 같은 주일·같은 분에 빼고 다시 넣으면 앞 주에는 그대로 그 반이다', () => {
+  const s = st('S9', '가', '3학년 6반', '');
+  const out = { 처리일시: '2026-10-24 15:00', 학생ID: 'S9', 이름: '가', 종류: '빼기', 이전: '', 이후: '', 적용주일: '2026-10-18' };
+  const back = Object.assign({}, out, { 종류: '다시넣기' });
+  // _row가 없으면 배열 뒤쪽이 나중에 쓴 것
+  assert.deepEqual(plain(R.membershipAt(s, [out, back], '2026-10-11')), { 반: '3학년 6반' });
+  assert.deepEqual(plain(R.membershipAt(s, [out, back], '2026-10-18')), { 반: '3학년 6반' });
+  // _row가 있으면 큰 줄 번호가 나중에 쓴 것 (배열 순서와 상관없이)
+  const rows = [Object.assign({}, back, { _row: 9 }), Object.assign({}, out, { _row: 8 })];
+  assert.deepEqual(plain(R.membershipAt(s, rows, '2026-10-11')), { 반: '3학년 6반' });
+});

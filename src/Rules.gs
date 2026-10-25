@@ -206,9 +206,15 @@ function compareText_(a, b) {
 function membershipAt(student, events, dateKey) {
   var cls = student.반;
   var removed = !!student.뺀주일 && student.뺀주일 <= dateKey;
+  // 적용주일과 처리일시(분 단위)가 같으면 나중에 쓴 것(시트 줄 번호가 큰 것, 없으면 배열 뒤쪽)부터 되돌린다.
   var later = events
-    .filter(function (e) { return e.적용주일 > dateKey; })
-    .sort(function (a, b) { return compareText_(b.적용주일, a.적용주일) || compareText_(b.처리일시, a.처리일시); });
+    .map(function (e, i) { return { e: e, at: i }; })
+    .filter(function (x) { return x.e.적용주일 > dateKey; })
+    .sort(function (a, b) {
+      return compareText_(b.e.적용주일, a.e.적용주일) || compareText_(b.e.처리일시, a.e.처리일시) ||
+        (a.e._row && b.e._row ? b.e._row - a.e._row : b.at - a.at);
+    })
+    .map(function (x) { return x.e; });
   for (var i = 0; i < later.length; i++) {
     var e = later[i];
     if (e.종류 === '등록' || e.종류 === '새친구추가') return null;
@@ -373,7 +379,31 @@ function validateAdminPerson(p) {
   var name = cleanName_(p.이름);
   if (name.length < 1 || name.length > NAME_MAX) errors.push('이름을 1~20글자로 넣어 주세요');
   if (p.구분 === '학생' && p.cls.학년 === '' && GRADES.indexOf(p.학년) < 0) errors.push('학년을 골라 주세요');
+  var wrongClass = kindClassError_(p.구분, p.cls);
+  if (wrongClass) errors.push(wrongClass);
   return errors;
+}
+
+// 학생은 학생 반에만, 행정교사는 행정교사 반에만 들어간다. 담임교사는 어느 반이든 된다.
+function kindClassError_(kind, cls) {
+  if ((kind === '학생' || kind === '행정교사') && cls.구분 !== kind) return '그 반에는 ' + kind + '을(를) 넣을 수 없어요';
+  return '';
+}
+
+// 'yyyy-MM-dd' → 'M월 D일'
+function monthDayLabel_(key) {
+  var parts = String(key).split('-');
+  return Number(parts[1]) + '월 ' + Number(parts[2]) + '일';
+}
+
+// 그 사람의 소속을 바꾼 이력(등록·새친구추가·반이동·빼기·다시넣기) 중 가장 늦은 적용주일 ('' 이면 없음)
+var MEMBERSHIP_KINDS = ['등록', '새친구추가', '반이동', '빼기', '다시넣기'];
+function lastMembershipChange(events, personId) {
+  var last = '';
+  events.forEach(function (e) {
+    if (e.학생ID === personId && MEMBERSHIP_KINDS.indexOf(e.종류) >= 0 && e.적용주일 > last) last = e.적용주일;
+  });
+  return last;
 }
 
 // 넣는 사람의 학년: 학년별 반이면 반의 학년, 아니면 학생만 고른 학년 (담임교사·행정교사는 빈칸)
@@ -389,6 +419,8 @@ function planMove(p) {
   var from = p.person.반;
   var to = p.target.반;
   if (from === to) return { errors: ['이미 그 반이에요'], student: null, classUpdates: [], history: null };
+  var wrongClass = kindClassError_(p.person.구분, p.target);
+  if (wrongClass) return { errors: [wrongClass], student: null, classUpdates: [], history: null };
   var teacher = p.person.구분 === TEACHER_KIND;
   var grade = teacher ? p.target.학년 : (p.target.학년 || p.person.학년);
   var classUpdates = [];
