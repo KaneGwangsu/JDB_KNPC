@@ -329,6 +329,38 @@ function validateSunday(dateKey, startSunday, todayKey) {
   return null;
 }
 
+// ── 새 친구 추가 (담임) ─────────────────────────────────
+
+var NAME_MAX = 20;
+
+function cleanName_(name) {
+  return String(name === null || name === undefined ? '' : name).replace(/\s+/g, ' ').trim();
+}
+
+// p = { cls(반 탭 줄), dateKey, name, grade, startSunday, today } → 오류 문구 배열
+function validateNewFriend(p) {
+  if (!p.cls || p.cls.구분 !== '학생') return ['없는 반이에요. 반을 다시 골라 주세요.'];
+  var errors = [];
+  var problem = validateSunday(p.dateKey, p.startSunday, p.today);
+  if (problem) errors.push(problem);
+  var name = cleanName_(p.name);
+  if (name.length < 1 || name.length > NAME_MAX) errors.push('이름을 1~20글자로 넣어 주세요');
+  if (p.cls.학년 === '' && GRADES.indexOf(p.grade) < 0) errors.push('학년을 골라 주세요');
+  return errors;
+}
+
+// 같은 글자로 시작하는 학생ID 중 가장 큰 번호 다음 번호
+function nextPersonId(students, prefix) {
+  var max = 0;
+  students.forEach(function (s) {
+    var id = String(s.학생ID);
+    if (id.indexOf(prefix) !== 0) return;
+    var n = Number(id.slice(prefix.length));
+    if (n > max) max = n;
+  });
+  return prefix + pad4_(max + 1);
+}
+
 // 화면이 보낸 반 명단 전체의 상태를 기존 기록과 비교해, 바뀐 줄만 새로 쓰기·고치기로 나눈다.
 // 미입력으로 보낸 학생은 결석으로 저장한다. 단, 그날 다른 반에 기록이 있는 학생을 미입력으로 보내면
 // 이 반 선생님이 손대지 않은 것이므로 그 기록을 그대로 둔다. 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.

@@ -86,3 +86,17 @@ test('getClassSheet: 담임이 맨 위에 있고 담임교사로 저장된다', 
   ctx.saveClassSheet(C, W8, ms.map(x => ({ 학생ID: x.학생ID, 상태: '출석', 사유: '' })));
   assert.equal(rowsOf(ctx, C, W8).find(r => r.학생ID === ms[0].학생ID).구분, '담임교사');
 });
+
+test('addNewFriend: 그 주부터 명단에 들어가고 이력이 남는다', () => {
+  const ctx = fresh();
+  const r = plain(ctx.addNewFriend('1학년 4반', W8, '  새친구 ', ''));
+  assert.equal(r.이름, '새친구');
+  assert.ok(plain(ctx.getClassSheet('1학년 4반', W8)).members.some(m => m.학생ID === r.학생ID));
+  assert.ok(!plain(ctx.getClassSheet('1학년 4반', '2026-10-11')).members.some(m => m.학생ID === r.학생ID));
+  const h = ctx.readTable_('변경이력').find(e => e.학생ID === r.학생ID);
+  assert.deepEqual([h.종류, h.처리자, h.적용주일], ['새친구추가', '담임', W8]);
+  const r2 = plain(ctx.addNewFriend('1학년 4반', W8, '새친구', ''));
+  assert.notEqual(r2.학생ID, r.학생ID);
+  assert.throws(() => ctx.addNewFriend('새친구반', W8, '가', ''), /학년을 골라 주세요/);
+  assert.throws(() => ctx.addNewFriend('행정팀', W8, '가', ''), /없는 반이에요/);
+});

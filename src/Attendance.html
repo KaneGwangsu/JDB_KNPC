@@ -81,6 +81,56 @@ function pendingMessage(n) {
   return n + '명이 아직 미입력이에요. 결석으로 저장할까요?';
 }
 
+function newFriendConfirm(name, classKey, dateKey) {
+  return name + ' 학생을 ' + classKey + ' 명단에 넣을까요? (' + formatShortDate(dateKey) + ' 주일부터)';
+}
+
+// 새로 받은 명단에 화면에서 눌러 둔 상태·사유를 학생ID로 덮어쓴다. 새 사람은 미입력 그대로 둔다.
+function mergeMembers(fresh, current) {
+  var byId = {};
+  current.forEach(function (m) { byId[m.학생ID] = m; });
+  return fresh.map(function (m) {
+    var old = byId[m.학생ID];
+    return old ? Object.assign({}, m, { 상태: old.상태, 사유: old.사유 }) : m;
+  });
+}
+
+// 새 친구 추가 대화상자. 이름(학년 없는 반이면 학년도)을 받아 { name, grade }로, 취소면 null로 끝난다.
+function friendDialog(classInfo) {
+  var needGrade = !classInfo || classInfo.학년 === '';
+  var box = document.getElementById('dialog');
+  box.onclick = null;
+  var gradeSelect = needGrade
+    ? '<select class="dialog-input" data-field="grade" aria-label="학년"><option value="">학년 고르기</option>' +
+      GRADE_GROUPS.map(function (g) { return '<option value="' + esc(g) + '">' + esc(g) + '</option>'; }).join('') + '</select>'
+    : '';
+  box.innerHTML = '<form class="dialog" role="dialog" aria-modal="true"><p>새 친구 이름을 적어 주세요</p>' +
+    '<input class="dialog-input" type="text" maxlength="20" data-field="name" autocomplete="off" aria-label="새 친구 이름">' +
+    gradeSelect +
+    '<div class="dialog-actions">' +
+    '<button type="button" class="btn" data-act="cancel">취소</button>' +
+    '<button type="submit" class="btn btn-primary">다음</button>' +
+    '</div></form>';
+  box.hidden = false;
+  var nameInput = box.querySelector('[data-field="name"]');
+  var gradeInput = box.querySelector('[data-field="grade"]');
+  nameInput.focus();
+  return new Promise(function (resolve) {
+    var done = function (value) {
+      box.hidden = true;
+      resolve(value);
+    };
+    box.querySelector('form').onsubmit = function (event) {
+      event.preventDefault();
+      var name = nameInput.value.replace(/s+/g, ' ').trim();
+      if (!name) { nameInput.focus(); return; }
+      if (gradeInput && !gradeInput.value) { gradeInput.focus(); return; }
+      done({ name: name, grade: gradeInput ? gradeInput.value : '' });
+    };
+    box.querySelector('[data-act="cancel"]').onclick = function () { done(null); };
+  });
+}
+
 function excludedMessage(reason) {
   return '이 주는 집계 제외 주예요 (' + reason + '). 입력은 할 수 있어요.';
 }
@@ -176,7 +226,8 @@ var AttendanceView = (function () {
     } else {
       html += '<p class="empty">이 날짜에 이 반 명단이 없어요.</p>';
     }
-    html += dashboardLink() +
+    html += '<button type="button" class="btn btn-block add-friend" data-act="new-friend">+ 새 친구 추가</button>' +
+      dashboardLink() +
       '<div class="savebar"><div class="savebar-inner">' +
       '<button type="button" class="btn btn-primary btn-block btn-save" data-act="save"' + (saving || !members.length ? ' disabled' : '') + '>' +
       (saving ? '저장 중…' : '저장하기') + '</button></div></div>';
@@ -249,6 +300,42 @@ var AttendanceView = (function () {
     });
   }
 
+  // 새 친구를 서버에 넣고 명단만 다시 받는다. 눌러 둔 출석은 그대로, 새 사람은 미입력으로 이어 붙인다.
+  function addFriend() {
+    if (saving) return;
+    var sentClass = classKey;
+    var sentDate = date;
+    var classInfo = info.classes.find(function (c) { return c.반 === sentClass; });
+    friendDialog(classInfo).then(function (picked) {
+      if (!picked) return null;
+      return confirmDialog(newFriendConfirm(picked.name, sentClass, sentDate), '넣기', '돌아가기').then(function (ok) {
+        if (!ok) return null;
+        var same = members.some(function (m) { return m.이름 === picked.name; });
+        if (!same) return picked;
+        return confirmDialog('같은 이름이 있어요. 그래도 넣을까요?', '넣기', '돌아가기').then(function (again) {
+          return again ? picked : null;
+        });
+      });
+    }).then(function (picked) {
+      if (!picked) return;
+      hideError();
+      return callServer('addNewFriend', sentClass, sentDate, picked.name, picked.grade).then(function () {
+        return callServer('getClassSheet', sentClass, sentDate);
+      }).then(function (result) {
+        if (sentClass !== classKey || sentDate !== date) return;
+        var known = {};
+        members.forEach(function (m) { known[m.학생ID] = true; });
+        var added = result.members.filter(function (m) { return !known[m.학생ID]; });
+        members = mergeMembers(result.members, members);
+        snapshot = snapshot.concat(added.map(function (m) { return Object.assign({}, m); }));
+        renderSheet();
+        showSaved('명단에 넣었어요');
+      });
+    }).catch(function (err) {
+      showError(err.message);
+    });
+  }
+
   function updateMember(id, change) {
     members = members.map(function (m) { return m.학생ID === id ? change(m) : m; });
   }
@@ -265,6 +352,7 @@ var AttendanceView = (function () {
     else if (act === 'prev') leave(function () { openSheet(classKey, info.sundays[at - 1]); });
     else if (act === 'next') leave(function () { openSheet(classKey, info.sundays[at + 1]); });
     else if (act === 'save') save();
+    else if (act === 'new-friend') addFriend();
     else if (act === '출석' || act === '결석') {
       var id = target.closest('li').getAttribute('data-id');
       updateMember(id, function (m) { return toggleStatus(m, act); });

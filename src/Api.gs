@@ -84,6 +84,31 @@ function saveClassSheet(classKey, dateKey, entries) {
   return result;
 }
 
+// 담임이 출석 화면에서 새 친구를 그 주일부터 명단에 넣는다. 학년이 정해진 반은 반의 학년을 쓴다.
+function addNewFriend(classKey, dateKey, name, grade) {
+  var result = withLock_(function () {
+    var cls = findClass_(classKey);
+    var settings = readSettings_();
+    var errors = validateNewFriend({
+      cls: cls, dateKey: dateKey, name: name, grade: grade,
+      startSunday: settings.시작주일, today: todayKey_(),
+    });
+    if (errors.length) throw new Error(errors.join('\n'));
+    var clean = cleanName_(name);
+    var id = nextPersonId(readTable_('학생'), 'S');
+    appendRows_('학생', [{
+      학생ID: id, 구분: '학생', 이름: clean, 학년: cls.학년 || grade, 반: classKey, 뺀주일: '', 등록일: dateKey,
+    }]);
+    appendRows_('변경이력', [{
+      처리일시: nowStamp_(), 학생ID: id, 이름: clean, 종류: '새친구추가', 이전: '', 이후: classKey,
+      적용주일: dateKey, 처리자: '담임',
+    }]);
+    return { 학생ID: id, 이름: clean };
+  });
+  clearDashCache_();
+  return result;
+}
+
 // ── 대시보드 (reference 모양) ────────────────────────
 // 올해 데이터를 한 번에 보내고 계산은 화면(DashCalc.html)에서 한다. 결석 사유는 넣지 않는다.
 

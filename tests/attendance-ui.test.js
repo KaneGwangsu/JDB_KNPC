@@ -54,3 +54,13 @@ test('memberTag', () => {
   assert.equal(V.memberTag(m('S1', '', '', true)), '장기결석');
   assert.equal(V.memberTag(m('S1', '')), '');
 });
+
+test('newFriendConfirm', () => {
+  assert.equal(V.newFriendConfirm('김새봄', '1학년 4반', '2026-10-25'), '김새봄 학생을 1학년 4반 명단에 넣을까요? (10월 25일 주일부터)');
+});
+test('mergeMembers: 눌러 둔 값은 유지하고 새 사람은 미입력', () => {
+  const fresh = [m('S1', ''), m('S2', ''), m('S3', '')];
+  const current = [m('S1', '출석'), m('S2', '결석', '감기')];
+  const merged = plain(V.mergeMembers(fresh, current));
+  assert.deepEqual(merged.map(x => [x.학생ID, x.상태, x.사유]), [['S1', '출석', ''], ['S2', '결석', '감기'], ['S3', '', '']]);
+});
