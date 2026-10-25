@@ -3,10 +3,11 @@
 이 파일은 프로젝트 요구사항의 기준 문서다. 작업 전에 항상 참고하고, 결정이 바뀌면 이 파일부터 고친다.
 
 ## 진행 상태
-- 현재 단계: **3단계(명단 관리·장기결석 자동 판정·예외인정) 설계 승인, 구현 계획 전**. 대시보드 다시 만들기까지 구현 완료(실제 배포 확인 대기).
+- 현재 단계: **3단계(명단 관리·장기결석 자동 판정·예외인정) 구현 완료, 실제 배포 확인 대기**. 대시보드 다시 만들기까지 모두 구현 완료.
   - 3단계 설계: [docs/superpowers/specs/2026-10-25-roster-admin-design.md](docs/superpowers/specs/2026-10-25-roster-admin-design.md)
+  - 3단계 계획: [docs/superpowers/plans/2026-10-25-roster-admin.md](docs/superpowers/plans/2026-10-25-roster-admin.md)
   - 대시보드 다시 만들기 계획: [docs/superpowers/plans/2026-10-25-dashboard-reference.md](docs/superpowers/plans/2026-10-25-dashboard-reference.md)
-  - 붙여 넣는 파일: `deploy/Code.gs`(합친 .gs) + HTML 6개(Index, Styles, App, Attendance, DashCalc, Dashboard). src를 고치면 `node dev/build-deploy.js`로 다시 만든다.
+  - 붙여 넣는 파일: `deploy/Code.gs`(합친 .gs) + HTML 7개(Index, Styles, App, Attendance, DashCalc, Dashboard, Admin). src를 고치면 `node dev/build-deploy.js`로 다시 만든다.
   - 대시보드 다시 만들기 설계: [docs/superpowers/specs/2026-10-25-dashboard-reference-design.md](docs/superpowers/specs/2026-10-25-dashboard-reference-design.md) (화면·데이터 기준은 `reference/` 폴더)
   - 2단계 계획: [docs/superpowers/plans/2026-10-24-phase2-dashboard.md](docs/superpowers/plans/2026-10-24-phase2-dashboard.md)
   - 작업 브랜치: `phase2-dashboard` (`phase1-attendance-input` 위에 이어짐, main에는 아직 안 합침)
@@ -54,7 +55,7 @@
 
 ## 출석 입력 화면
 - 접속 → 반 선택 → 이번 주일 날짜 자동 선택 → 학생 목록
-- 반 명단 맨 위에 담임교사가 "담임" 표시를 달고 나오며 학생과 똑같이 체크한다 ("모두 출석으로", 미입력 확인 포함).
+- 반 명단 맨 위에 담임교사가 "담임" 표시를 달고 나오며 학생과 똑같이 체크한다 (저장할 때 미입력 확인 포함).
 - 반 선택 버튼에 담당교사 이름을 함께 표시하고, 학년별로 묶는다 (성경고사반·새친구반·행정팀은 "그 외" 묶음). 한 번 고른 반은 그 휴대폰에 기억해 다음부터 바로 연다.
 - 날짜 자동 선택: 주일이면 오늘, 월~토요일이면 지난 주일
 - 상태는 출석 / 결석 두 가지. 처음에는 모두 미입력이며, 눌린 버튼을 다시 누르면 미입력으로 돌아간다.

@@ -175,7 +175,7 @@ function buildRoster(rows, startSunday, stamp) {
     counts[prefix] += 1;
     return {
       학생ID: prefix + pad4_(counts[prefix]), 구분: r.구분, 이름: r.이름, 학년: r.학년,
-      반: r.key, 상태: '재적', 등록일: startSunday,
+      반: r.key, 뺀주일: '', 등록일: startSunday,
     };
   });
   // 반마다 담당교사를 담임교사로 넣는다. 행정교사 줄이 있는 사람(행정팀장)과 두 번째 담당 반은 건너뛴다.
@@ -188,39 +188,46 @@ function buildRoster(rows, startSunday, stamp) {
     teacherCount += 1;
     students.push({
       학생ID: 'H' + pad4_(teacherCount), 구분: TEACHER_KIND, 이름: c.담당교사, 학년: c.학년,
-      반: c.반, 상태: '재적', 등록일: startSunday,
+      반: c.반, 뺀주일: '', 등록일: startSunday,
     });
   });
   var history = students.map(function (s) {
-    return { 처리일시: stamp, 학생ID: s.학생ID, 이름: s.이름, 종류: '등록', 이전: '', 이후: s.반, 적용주일: startSunday };
+    return { 처리일시: stamp, 학생ID: s.학생ID, 이름: s.이름, 종류: '등록', 이전: '', 이후: s.반, 적용주일: startSunday, 처리자: '명단' };
   });
   return { errors: errors, classes: classes, students: students, history: history };
 }
 
 // ── 그날의 소속과 반 명단 ────────────────────────────
 
-var ACTIVE_STATUSES = ['재적', '장기결석'];
-
 // 한글 음절은 코드 순서가 가나다순이라 단순 비교로 정렬한다.
 function compareText_(a, b) {
   return a < b ? -1 : (a > b ? 1 : 0);
 }
 
-// 학생 탭의 지금 상태에서 출발해, 그날보다 뒤에 효력이 생긴 변경을 최근 것부터 되돌린다.
+// 학생 탭의 지금 모습에서 출발해, 그날보다 뒤에 효력이 생긴 변경을 최근 것부터 되돌린다.
+// 돌려주는 값: { 반 } (그날 명단에 있음) 또는 null (아직 등록 전이거나 명단에서 빠져 있음)
 function membershipAt(student, events, dateKey) {
-  var state = { 반: student.반, 상태: student.상태 };
+  var cls = student.반;
+  var removed = !!student.뺀주일 && student.뺀주일 <= dateKey;
+  // 적용주일과 처리일시(분 단위)가 같으면 나중에 쓴 것(시트 줄 번호가 큰 것, 없으면 배열 뒤쪽)부터 되돌린다.
   var later = events
-    .filter(function (e) { return e.적용주일 > dateKey; })
-    .sort(function (a, b) { return compareText_(b.적용주일, a.적용주일) || compareText_(b.처리일시, a.처리일시); });
+    .map(function (e, i) { return { e: e, at: i }; })
+    .filter(function (x) { return x.e.적용주일 > dateKey; })
+    .sort(function (a, b) {
+      return compareText_(b.e.적용주일, a.e.적용주일) || compareText_(b.e.처리일시, a.e.처리일시) ||
+        (a.e._row && b.e._row ? b.e._row - a.e._row : b.at - a.at);
+    })
+    .map(function (x) { return x.e; });
   for (var i = 0; i < later.length; i++) {
     var e = later[i];
-    if (e.종류 === '등록') return null;
-    if (e.종류 === '반이동') state.반 = e.이전;
-    if (e.종류 === '상태변경') state.상태 = e.이전;
+    if (e.종류 === '등록' || e.종류 === '새친구추가') return null;
+    if (e.종류 === '반이동') cls = e.이전;
+    if (e.종류 === '빼기') removed = false;
+    if (e.종류 === '다시넣기') removed = true;
   }
-  var registered = events.some(function (e) { return e.종류 === '등록'; });
+  var registered = events.some(function (e) { return e.종류 === '등록' || e.종류 === '새친구추가'; });
   if (!registered && student.등록일 > dateKey) return null;
-  return state;
+  return removed ? null : { 반: cls };
 }
 
 function groupBy_(list, keyOf) {
@@ -232,7 +239,7 @@ function groupBy_(list, keyOf) {
   return groups;
 }
 
-// 반 C의 D일 명단 = D일에 C 소속인 재적·장기결석 학생 + D일 기록의 반이 C인 사람
+// 반 C의 D일 명단 = D일에 C 소속으로 명단에 있는 사람 + D일 기록의 반이 C인 사람 (장기결석 표시는 markLongAbsent가 채운다)
 function rosterAt(data, classKey, dateKey) {
   var eventsById = groupBy_(data.history, function (e) { return e.학생ID; });
   var recordById = {};
@@ -244,24 +251,64 @@ function rosterAt(data, classKey, dateKey) {
   data.students.forEach(function (s) {
     var m = membershipAt(s, eventsById[s.학생ID] || [], dateKey);
     var rec = recordById[s.학생ID];
-    var inClass = !!m && m.반 === classKey && ACTIVE_STATUSES.indexOf(m.상태) >= 0;
+    var inClass = !!m && m.반 === classKey;
     if (!inClass && !rec) return;
     seen[s.학생ID] = true;
     members.push({
       학생ID: s.학생ID, 이름: s.이름, 학년: s.학년, 구분: s.구분,
-      장기결석: !!m && m.상태 === '장기결석',
-      상태: rec ? rec.상태 : '', 사유: rec ? (rec.사유 || '') : '',
+      장기결석: false,
+      상태: rec ? rec.상태 : '', 사유: rec ? (rec.사유 || '') : '', 예외: !!rec && rec.예외 === '예외',
     });
   });
   Object.keys(recordById).forEach(function (id) {
     if (seen[id]) return;
     var rec = recordById[id];
-    members.push({ 학생ID: id, 이름: rec.이름, 학년: '', 구분: rec.구분, 장기결석: false, 상태: rec.상태, 사유: rec.사유 || '' });
+    members.push({ 학생ID: id, 이름: rec.이름, 학년: '', 구분: rec.구분, 장기결석: false, 상태: rec.상태, 사유: rec.사유 || '', 예외: rec.예외 === '예외' });
   });
-  return members.sort(function (a, b) {
+  return sortMembers_(members);
+}
+
+// 명단 순서: 담임 → 장기결석이 아닌 사람 이름순 → 장기결석인 사람
+function sortMembers_(members) {
+  return members.slice().sort(function (a, b) {
     return ((b.구분 === TEACHER_KIND) - (a.구분 === TEACHER_KIND)) || (a.장기결석 - b.장기결석) ||
       compareText_(a.이름, b.이름) || compareText_(a.학생ID, b.학생ID);
   });
+}
+
+// 집계 제외 주 줄들을 { 날짜: 사유 } 맵으로
+function excludedMap_(rows) {
+  var map = {};
+  rows.forEach(function (r) { map[r.날짜] = r.사유; });
+  return map;
+}
+
+// endSunday(포함)부터 거꾸로 연속으로 결석한 주 수. 집계 제외 주와 기록이 없는 주는 건너뛰고, 출석(예외인정 포함)이면 멈춘다.
+// records는 한 사람의 출석 줄들, excluded는 { 날짜: 사유 } 맵. 마지막출석은 멈춘 주일('' 이면 없음).
+function longAbsenceStreak(records, excluded, startSunday, endSunday) {
+  var byWeek = {};
+  records.forEach(function (r) { byWeek[r.날짜] = r; });
+  var streak = 0;
+  var lastPresent = '';
+  for (var week = endSunday; week >= startSunday; week = addWeeks(week, -1)) {
+    if (Object.prototype.hasOwnProperty.call(excluded, week)) continue;
+    var r = byWeek[week];
+    if (!r) continue;
+    if (r.상태 === '출석') { lastPresent = week; break; }
+    streak += 1;
+  }
+  return { 연속: streak, 마지막출석: lastPresent };
+}
+
+// 학생이 그날 직전 주일까지 threshold주 이상 연속 결석이면 장기결석으로 표시하고 순서를 다시 매긴다.
+function markLongAbsent(members, attendance, excluded, startSunday, dateKey, threshold) {
+  var recordsById = groupBy_(attendance, function (a) { return a.학생ID; });
+  var endSunday = addWeeks(dateKey, -1);
+  return sortMembers_(members.map(function (m) {
+    var long = m.구분 === '학생' &&
+      longAbsenceStreak(recordsById[m.학생ID] || [], excluded, startSunday, endSunday).연속 >= threshold;
+    return Object.assign({}, m, { 장기결석: long });
+  }));
 }
 
 // 같은 이름이 있으면 학년(학년도 같으면 학생ID)을 붙여 구분한다.
@@ -291,15 +338,128 @@ function validateSunday(dateKey, startSunday, todayKey) {
   return null;
 }
 
+// ── 새 친구 추가 (담임) ─────────────────────────────────
+
+var NAME_MAX = 20;
+
+function cleanName_(name) {
+  return String(name === null || name === undefined ? '' : name).replace(/\s+/g, ' ').trim();
+}
+
+// p = { cls(반 탭 줄), dateKey, name, grade, startSunday, today } → 오류 문구 배열
+function validateNewFriend(p) {
+  if (!p.cls || p.cls.구분 !== '학생') return ['없는 반이에요. 반을 다시 골라 주세요.'];
+  var errors = [];
+  var problem = validateSunday(p.dateKey, p.startSunday, p.today);
+  if (problem) errors.push(problem);
+  var name = cleanName_(p.name);
+  if (name.length < 1 || name.length > NAME_MAX) errors.push('이름을 1~20글자로 넣어 주세요');
+  if (p.cls.학년 === '' && GRADES.indexOf(p.grade) < 0) errors.push('학년을 골라 주세요');
+  return errors;
+}
+
+// 같은 글자로 시작하는 학생ID 중 가장 큰 번호 다음 번호
+function nextPersonId(students, prefix) {
+  var max = 0;
+  students.forEach(function (s) {
+    var id = String(s.학생ID);
+    if (id.indexOf(prefix) !== 0) return;
+    var n = Number(id.slice(prefix.length));
+    if (n > max) max = n;
+  });
+  return prefix + pad4_(max + 1);
+}
+
+// ── 명단 관리 (관리자) ─────────────────────────────────
+
+// 구분마다 학생ID 앞 글자
+var PERSON_PREFIX = { 학생: 'S', 담임교사: 'H', 행정교사: 'T' };
+
+// 관리자가 넣는 사람 검사. p = { cls(반 탭 줄), 구분, 이름, 학년 } → 오류 문구 배열 (날짜는 따로 검사)
+function validateAdminPerson(p) {
+  var errors = [];
+  if (!Object.prototype.hasOwnProperty.call(PERSON_PREFIX, p.구분)) errors.push('구분을 학생, 담임교사, 행정교사 중에서 골라 주세요');
+  var name = cleanName_(p.이름);
+  if (name.length < 1 || name.length > NAME_MAX) errors.push('이름을 1~20글자로 넣어 주세요');
+  if (p.구분 === '학생' && p.cls.학년 === '' && GRADES.indexOf(p.학년) < 0) errors.push('학년을 골라 주세요');
+  var wrongClass = kindClassError_(p.구분, p.cls);
+  if (wrongClass) errors.push(wrongClass);
+  return errors;
+}
+
+// 학생은 학생 반에만, 행정교사는 행정교사 반에만 들어간다. 담임교사는 어느 반이든 된다.
+function kindClassError_(kind, cls) {
+  if ((kind === '학생' || kind === '행정교사') && cls.구분 !== kind) return '그 반에는 ' + kind + '을(를) 넣을 수 없어요';
+  return '';
+}
+
+// 'yyyy-MM-dd' → 'M월 D일'
+function monthDayLabel_(key) {
+  var parts = String(key).split('-');
+  return Number(parts[1]) + '월 ' + Number(parts[2]) + '일';
+}
+
+// 그 사람의 소속을 바꾼 이력(등록·새친구추가·반이동·빼기·다시넣기) 중 가장 늦은 적용주일 ('' 이면 없음)
+var MEMBERSHIP_KINDS = ['등록', '새친구추가', '반이동', '빼기', '다시넣기'];
+function lastMembershipChange(events, personId) {
+  var last = '';
+  events.forEach(function (e) {
+    if (e.학생ID === personId && MEMBERSHIP_KINDS.indexOf(e.종류) >= 0 && e.적용주일 > last) last = e.적용주일;
+  });
+  return last;
+}
+
+// 넣는 사람의 학년: 학년별 반이면 반의 학년, 아니면 학생만 고른 학년 (담임교사·행정교사는 빈칸)
+function personGrade_(kind, cls, grade) {
+  if (cls.학년) return cls.학년;
+  return kind === '학생' ? grade : '';
+}
+
+// 반 이동 계획. p = { person(학생 탭 줄), target(옮겨 갈 반 탭 줄), classRows(반 탭 줄들), dateKey, stamp }
+// → { errors, student(고친 학생 줄), classUpdates(담당교사를 고친 반 줄들), history(변경이력 줄) }
+// 담임교사는 옮겨 간 반의 담당교사가 되고, 원래 반의 담당교사가 그 사람이면 비운다.
+function planMove(p) {
+  var from = p.person.반;
+  var to = p.target.반;
+  if (from === to) return { errors: ['이미 그 반이에요'], student: null, classUpdates: [], history: null };
+  var wrongClass = kindClassError_(p.person.구분, p.target);
+  if (wrongClass) return { errors: [wrongClass], student: null, classUpdates: [], history: null };
+  var teacher = p.person.구분 === TEACHER_KIND;
+  var grade = teacher ? p.target.학년 : (p.target.학년 || p.person.학년);
+  var classUpdates = [];
+  if (teacher) {
+    p.classRows.forEach(function (c) {
+      var next = c.담당교사;
+      if (c.반 === to) next = p.person.이름;
+      else if (c.반 === from && c.담당교사 === p.person.이름) next = '';
+      if (next !== c.담당교사) classUpdates.push(Object.assign({}, c, { 담당교사: next }));
+    });
+  }
+  return {
+    errors: [],
+    student: Object.assign({}, p.person, { 반: to, 학년: grade }),
+    classUpdates: classUpdates,
+    history: {
+      처리일시: p.stamp, 학생ID: p.person.학생ID, 이름: p.person.이름, 종류: '반이동', 이전: from, 이후: to,
+      적용주일: p.dateKey, 처리자: '관리자',
+    },
+  };
+}
+
+// 한 사람이 학년도 안에 예외인정을 받을 수 있는 최대 횟수.
+var EXCEPTION_MAX = 2;
+
 // 화면이 보낸 반 명단 전체의 상태를 기존 기록과 비교해, 바뀐 줄만 새로 쓰기·고치기로 나눈다.
 // 미입력으로 보낸 학생은 결석으로 저장한다. 단, 그날 다른 반에 기록이 있는 학생을 미입력으로 보내면
 // 이 반 선생님이 손대지 않은 것이므로 그 기록을 그대로 둔다. 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.
+// entry의 예외가 true이면 결석+사유를 출석(예외)으로 저장한다. p.exceptionCounts는 { 학생ID: 이 날짜를 뺀 올해 예외 수 }.
 function planSave(p) {
   var rosterById = {};
   p.roster.forEach(function (m) { rosterById[m.학생ID] = m; });
   var existingById = {};
   p.existing.forEach(function (a) { existingById[a.학생ID] = a; });
 
+  var exceptionCounts = p.exceptionCounts || {};
   var errors = [];
   var changes = [];
   p.entries.forEach(function (e) {
@@ -316,37 +476,56 @@ function planSave(p) {
       errors.push('사유는 ' + MAX_REASON + '자까지 쓸 수 있어요 (' + m.이름 + ')');
       return;
     }
-    changes.push({ member: m, status: status, reason: reason, unmarked: asked === '' });
+    var exception = e.예외 === true;
+    if (exception) {
+      if (asked !== '결석') { errors.push('예외인정은 결석에만 할 수 있어요 (' + m.이름 + ')'); return; }
+      if (reason === '') { errors.push('예외인정은 사유가 있어야 해요 (' + m.이름 + ')'); return; }
+      if ((exceptionCounts[e.학생ID] || 0) >= EXCEPTION_MAX) { errors.push((m.표시이름 || m.이름) + '은 이미 2번 인정했어요'); return; }
+      status = '출석';
+    }
+    changes.push({ member: m, status: status, reason: reason, unmarked: asked === '', exception: exception });
   });
-  if (errors.length) return { errors: errors, inserts: [], updates: [], saved: 0 };
+  if (errors.length) return { errors: errors, inserts: [], updates: [], saved: 0, exceptionEvents: [] };
 
-  var plan = { errors: [], inserts: [], updates: [], saved: 0 };
+  var plan = { errors: [], inserts: [], updates: [], saved: 0, exceptionEvents: [] };
   changes.forEach(function (c) {
     var old = existingById[c.member.학생ID];
     if (old && c.unmarked && old.반 !== p.classKey) return;
     plan.saved += 1;
+    var exception = c.exception ? '예외' : '';
+    var wasException = !!old && old.예외 === '예외';
+    if (wasException !== c.exception) {
+      plan.exceptionEvents.push({ 학생ID: c.member.학생ID, 이름: c.member.이름, 종류: c.exception ? '예외인정' : '예외취소' });
+    }
     if (old) {
-      if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== c.reason) {
-        plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: c.reason, 저장시각: p.savedAt }));
+      if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== c.reason || (old.예외 || '') !== exception) {
+        plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: c.reason, 예외: exception, 저장시각: p.savedAt }));
       }
       return;
     }
     plan.inserts.push({
       날짜: p.dateKey, 학생ID: c.member.학생ID, 이름: c.member.이름, 반: p.classKey,
-      구분: c.member.구분, 상태: c.status, 사유: c.reason, 저장시각: p.savedAt,
+      구분: c.member.구분, 상태: c.status, 사유: c.reason, 예외: exception, 저장시각: p.savedAt,
     });
   });
   return plan;
+}
+
+// 그 사람의 예외인정 횟수 (학년도 시작 주일부터).
+function exceptionCount(attendance, personId, startSunday) {
+  return attendance.filter(function (a) {
+    return a.학생ID === personId && a.예외 === '예외' && a.날짜 >= startSunday;
+  }).length;
 }
 
 // ── 시트 구조 ────────────────────────────────────────
 // 탭 이름과 열 이름. 시트를 처음 만들 때와 가짜 저장소가 쓴다. 코드는 열 이름으로 값을 찾는다.
 
 var TABLES = {
-  학생: ['학생ID', '구분', '이름', '학년', '반', '상태', '등록일'],
+  학생: ['학생ID', '구분', '이름', '학년', '반', '뺀주일', '등록일'],
   반: ['반', '학년', '반이름', '담당교사', '구분', '순서'],
-  출석: ['날짜', '학생ID', '이름', '반', '구분', '상태', '사유', '저장시각'],
-  변경이력: ['처리일시', '학생ID', '이름', '종류', '이전', '이후', '적용주일'],
+  출석: ['날짜', '학생ID', '이름', '반', '구분', '상태', '사유', '예외', '저장시각'],
+  변경이력: ['처리일시', '학생ID', '이름', '종류', '이전', '이후', '적용주일', '처리자'],
   집계제외주: ['날짜', '사유'],
   설정: ['항목', '값'],
   명단붙여넣기: ROSTER_HEADERS,
@@ -381,8 +560,8 @@ function movesOf_(student, events, weeks) {
   var prev = null;
   weeks.forEach(function (week) {
     var m = membershipAt(student, events, week);
-    var cur = m ? { cls: m.반, status: m.상태 } : { cls: '', status: '' };
-    if (!prev || prev.cls !== cur.cls || prev.status !== cur.status) moves.push({ from: week, cls: cur.cls, status: cur.status });
+    var cur = { cls: m ? m.반 : '' };
+    if (!prev || prev.cls !== cur.cls) moves.push({ from: week, cls: cur.cls });
     prev = cur;
   });
   return moves;
@@ -407,16 +586,19 @@ function buildDashboardData(p) {
     var row = {
       id: s.학생ID, name: s.이름, display: names[s.학생ID] || s.이름, role: s.구분,
       grade: s.구분 === TEACHER_KIND ? (classGrade[s.반] === undefined ? null : classGrade[s.반]) : gradeNumber_(s.학년),
-      cls: s.반, status: s.상태,
+      cls: s.반, removed: s.뺀주일 || '',
     };
     var clsAt = {};
     var moved = false;
+    var exceptions = [];
     (recordsById[s.학생ID] || []).forEach(function (a) {
       if (!inWeeks[a.날짜] || (a.상태 !== '출석' && a.상태 !== '결석')) return;
       row[a.날짜] = a.상태 === '출석' ? 1 : 0;
+      if (a.예외 === '예외') exceptions.push(a.날짜);
       if (a.반 !== s.반) { clsAt[a.날짜] = a.반; moved = true; }
     });
     if (moved) row.clsAt = clsAt;
+    if (exceptions.length) row.exceptions = exceptions.sort(compareText_);
     row.moves = movesOf_(s, eventsById[s.학생ID] || [], weeks);
     return row;
   });
@@ -425,7 +607,7 @@ function buildDashboardData(p) {
     시작주일: start,
     최근주일: p.endSunday,
     기준시각: p.stamp,
-    기준: { 연속결석: p.settings.연속결석기준, 등반: p.settings.등반기준 },
+    기준: { 장기결석: p.settings.장기결석기준, 등반: p.settings.등반기준 },
     weeks: weeks,
     excluded: p.excluded.map(function (e) { return { week: e.날짜, reason: e.사유 }; }),
     classes: classes,
@@ -433,21 +615,21 @@ function buildDashboardData(p) {
   };
 }
 
-// 사유가 있는 결석만 한 줄씩 (reference absence_reasons 모양 + person). 관리자 열쇠를 확인한 뒤에만 쓴다.
+// 사유가 있는 결석과 예외인정 줄을 한 줄씩 (reference absence_reasons 모양 + person, exception). 관리자 열쇠를 확인한 뒤에만 쓴다.
 function buildAbsenceReasons(students, attendance, startSunday) {
   var names = {};
   students.forEach(function (s) { names[s.학생ID] = s.이름; });
   return attendance
-    .filter(function (a) { return a.상태 === '결석' && a.사유 && a.날짜 >= startSunday; })
+    .filter(function (a) { return a.날짜 >= startSunday && (a.예외 === '예외' || (a.상태 === '결석' && a.사유)); })
     .sort(function (a, b) { return compareText_(a.날짜, b.날짜) || compareText_(a.학생ID, b.학생ID); })
     .map(function (a) {
-      return { id: a.학생ID + '_' + a.날짜, person: a.학생ID, name: names[a.학생ID] || a.이름, week: a.날짜, reason: a.사유 };
+      return { id: a.학생ID + '_' + a.날짜, person: a.학생ID, name: names[a.학생ID] || a.이름, week: a.날짜, reason: a.사유 || '', exception: a.예외 === '예외' };
     });
 }
 
 // ═══ TestData.gs ═══
 // 테스트 데이터. 고정 시드로 예시 명단과 같은 구성의 가짜 명단과 출석을 만든다.
-// 연속 결석, 등반, 반 이동 같은 상황을 일부러 넣어 둔다 (cases).
+// 장기결석, 연속 결석, 등반, 반 이동, 명단에서 빼기 같은 상황을 일부러 넣어 둔다 (cases).
 
 var TEST_SURNAMES = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '홍'];
 var TEST_SYLLABLES = ['민', '서', '지', '하', '윤', '도', '현', '준', '예', '채', '수', '은', '유', '시', '나', '다', '연', '우', '주', '태', '아', '린', '율', '결', '람', '빈', '원', '호', '희', '성'];
@@ -528,6 +710,7 @@ function buildTestData(endSunday, weeks, seed) {
     sameNameSameClass: [idAt('새친구반', 1), idAt('새친구반', 6)],
     moved: lastIn('1학년 2반'),
     longAbsent: lastIn('1학년 4반'),
+    removed: lastIn('2학년 2반'),
     streak: idAt('2학년 1반', 0),
     promoteYes: idAt('새친구반', 0),
     promoteNo: idAt('새친구반', 2),
@@ -536,11 +719,11 @@ function buildTestData(endSunday, weeks, seed) {
     partialClass: '3학년 5반',
   };
 
-  // 반 이동 (W4부터 1학년 3반)과 장기결석 (W3부터)
+  // 반 이동 (W4부터 1학년 3반)과 명단에서 빼기 (W6부터)
   byId[cases.moved].반 = '1학년 3반';
   history.push({ 처리일시: W[3] + ' 13:00', 학생ID: cases.moved, 이름: byId[cases.moved].이름, 종류: '반이동', 이전: '1학년 2반', 이후: '1학년 3반', 적용주일: W[3] });
-  byId[cases.longAbsent].상태 = '장기결석';
-  history.push({ 처리일시: W[2] + ' 13:00', 학생ID: cases.longAbsent, 이름: byId[cases.longAbsent].이름, 종류: '상태변경', 이전: '재적', 이후: '장기결석', 적용주일: W[2] });
+  byId[cases.removed].뺀주일 = W[6];
+  history.push({ 처리일시: W[6] + ' 13:00', 학생ID: cases.removed, 이름: byId[cases.removed].이름, 종류: '빼기', 이전: '', 이후: '', 적용주일: W[6], 처리자: '관리자' });
 
   // 정해 둔 출석 모양 (W1~W8). 8주보다 길면 마지막 값이 이어진다. ''은 기록 없음.
   var P = '출석', A = '결석', N = '';
@@ -565,11 +748,12 @@ function buildTestData(endSunday, weeks, seed) {
         if (status) addRecord(s, date, status, '');
         return;
       }
+      // 장기결석: W2부터 끝까지 계속 결석 (집계 제외 주 포함)
       if (s.학생ID === cases.longAbsent) {
-        if (wi < 2) addRecord(s, date, P, '');
-        else if (wi < 4) addRecord(s, date, A, '연락 안 됨');
+        addRecord(s, date, wi < 2 ? P : A, wi < 2 ? '' : '연락 안 됨');
         return;
       }
+      if (s.학생ID === cases.removed && wi >= 6) return;
       if (wi === last && (s.반 === cases.emptyClass || skipLast[s.학생ID])) return;
       var present = rand() < (s.구분 === TEACHER_KIND ? 0.9 : 0.85);
       var reason = present ? '' : pick(TEST_REASONS);
@@ -599,7 +783,7 @@ function buildTestData(endSunday, weeks, seed) {
 
 var DB_BACKEND = null;
 var LOCK_BUSY_MESSAGE = '다른 선생님이 저장 중이에요. 잠시 후 다시 눌러 주세요.';
-var SETTING_ORDER = ['학년도', '시작주일', '연속결석기준', '등반기준'];
+var SETTING_ORDER = ['학년도', '시작주일', '장기결석기준', '등반기준'];
 
 function backend_() {
   if (!DB_BACKEND) DB_BACKEND = createSheetBackend_();
@@ -620,6 +804,8 @@ function cacheGet_(key) { return backend_().cacheGet(key); }
 function cachePut_(key, value, seconds) { return backend_().cachePut(key, value, seconds); }
 function cacheRemove_(key) { return backend_().cacheRemove(key); }
 function newToken_() { return backend_().newToken(); }
+// 지금 스프레드시트 파일을 같은 폴더에 복사하고 복사본 주소를 돌려준다 (명단 교체 전 보관용).
+function copySpreadsheet_(name) { return backend_().copySpreadsheet(name); }
 
 // ── 대시보드 서버 기억 ───────────────────────────────
 // getDashboardData 결과를 5분 기억한다. 한 칸에 100KB까지라 조각으로 나눠 넣는다.
@@ -686,7 +872,7 @@ function readSettings_() {
   return {
     학년도: values.학년도 || '',
     시작주일: values.시작주일 || '',
-    연속결석기준: Number(values.연속결석기준) || 3,
+    장기결석기준: Number(values.장기결석기준) || 4,
     등반기준: Number(values.등반기준) || 3,
   };
 }
@@ -799,6 +985,12 @@ function createSheetBackend_() {
     cachePut: function (key, value, seconds) { CacheService.getScriptCache().put(key, value, seconds); },
     cacheRemove: function (key) { CacheService.getScriptCache().remove(key); },
     newToken: function () { return Utilities.getUuid(); },
+    copySpreadsheet: function (name) {
+      var file = DriveApp.getFileById(ss.getId());
+      var parents = file.getParents();
+      var copy = parents.hasNext() ? file.makeCopy(name, parents.next()) : file.makeCopy(name);
+      return copy.getUrl();
+    },
   };
 }
 
@@ -889,14 +1081,33 @@ function getAppInfo() {
 function getClassSheet(classKey, dateKey) {
   var cls = findClass_(classKey);
   checkSunday_(dateKey);
-  var excluded = excludedWeeks_().find(function (e) { return e.날짜 === dateKey; });
+  var excludedRows = excludedWeeks_();
+  var excluded = excludedRows.find(function (e) { return e.날짜 === dateKey; });
+  var settings = readSettings_();
+  var data = rosterData_();
+  var members = markLongAbsent(rosterAt(data, classKey, dateKey), data.attendance, excludedMap_(excludedRows),
+    settings.시작주일, dateKey, settings.장기결석기준);
+  // 예외인정한 줄은 화면에서 '결석+사유+예외'로 다루므로 상태를 결석으로 내려보낸다. 예외횟수는 이 날짜를 뺀 올해 횟수.
+  var counts = exceptionCounts_(data.attendance, settings.시작주일, dateKey);
+  members = members.map(function (m) {
+    return Object.assign({}, m, { 상태: m.예외 ? '결석' : m.상태, 예외횟수: counts[m.학생ID] || 0 });
+  });
   return {
     반: cls.반,
     담당교사: cls.담당교사,
     날짜: dateKey,
     excluded: excluded ? excluded.사유 : null,
-    members: addDisplayNames(rosterAt(rosterData_(), classKey, dateKey)),
+    members: addDisplayNames(members),
   };
+}
+
+// { 학생ID: 학년도 시작 주일부터 올해 예외인정 수 }. skipDate의 기록은 뺀다 (그 날짜는 지금 고치는 중이므로).
+function exceptionCounts_(attendance, startSunday, skipDate) {
+  var counts = {};
+  attendance.forEach(function (a) {
+    if (a.예외 === '예외' && a.날짜 >= startSunday && a.날짜 !== skipDate) counts[a.학생ID] = (counts[a.학생ID] || 0) + 1;
+  });
+  return counts;
 }
 
 // 잠금 안에서 표를 새로 읽어, 두 휴대폰이 같은 반을 저장해도 한 학생의 한 주일은 한 줄로 남게 한다.
@@ -909,7 +1120,8 @@ function saveClassSheet(classKey, dateKey, entries) {
     var plan = planSave({
       dateKey: dateKey,
       classKey: classKey,
-      roster: rosterAt(data, classKey, dateKey),
+      roster: addDisplayNames(rosterAt(data, classKey, dateKey)),
+      exceptionCounts: exceptionCounts_(data.attendance, readSettings_().시작주일, dateKey),
       existing: data.attendance.filter(function (a) { return a.날짜 === dateKey; }),
       entries: entries || [],
       savedAt: savedAt,
@@ -917,7 +1129,37 @@ function saveClassSheet(classKey, dateKey, entries) {
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
     if (plan.updates.length) updateRows_('출석', plan.updates);
     if (plan.inserts.length) appendRows_('출석', plan.inserts);
+    if (plan.exceptionEvents.length) {
+      appendRows_('변경이력', plan.exceptionEvents.map(function (ev) {
+        return { 처리일시: savedAt, 학생ID: ev.학생ID, 이름: ev.이름, 종류: ev.종류, 이전: '', 이후: dateKey, 적용주일: dateKey, 처리자: '담임' };
+      }));
+    }
     return { saved: plan.saved, savedAt: savedAt };
+  });
+  clearDashCache_();
+  return result;
+}
+
+// 담임이 출석 화면에서 새 친구를 그 주일부터 명단에 넣는다. 학년이 정해진 반은 반의 학년을 쓴다.
+function addNewFriend(classKey, dateKey, name, grade) {
+  var result = withLock_(function () {
+    var cls = findClass_(classKey);
+    var settings = readSettings_();
+    var errors = validateNewFriend({
+      cls: cls, dateKey: dateKey, name: name, grade: grade,
+      startSunday: settings.시작주일, today: todayKey_(),
+    });
+    if (errors.length) throw new Error(errors.join('\n'));
+    var clean = cleanName_(name);
+    var id = nextPersonId(readTable_('학생'), 'S');
+    appendRows_('학생', [{
+      학생ID: id, 구분: '학생', 이름: clean, 학년: cls.학년 || grade, 반: classKey, 뺀주일: '', 등록일: dateKey,
+    }]);
+    appendRows_('변경이력', [{
+      처리일시: nowStamp_(), 학생ID: id, 이름: clean, 종류: '새친구추가', 이전: '', 이후: classKey,
+      적용주일: dateKey, 처리자: '담임',
+    }]);
+    return { 학생ID: id, 이름: clean };
   });
   clearDashCache_();
   return result;
@@ -948,6 +1190,313 @@ function getDashboardData() {
 function getAbsenceReasons(token) {
   if (!isAdminToken_(token)) throw new Error('다시 로그인해 주세요');
   return buildAbsenceReasons(readTable_('학생'), readTable_('출석'), readSettings_().시작주일);
+}
+
+// ═══ Admin.gs ═══
+// 관리자 화면(?page=admin)이 부르는 서버 함수. 모두 맨 먼저 관리자 열쇠를 확인한다.
+// 쓰기는 잠금 안에서 표를 새로 읽어 하고, 대시보드 기억은 잠금이 끝난 뒤에 지운다.
+// 판단 규칙(이동 계획, 사람 검사)은 Rules.gs에 두고 여기서는 읽고 쓰기만 한다.
+
+var ADMIN_DATE_MESSAGE = '학년도 안의 주일을 골라 주세요';
+
+function requireAdmin_(token) {
+  if (!isAdminToken_(token)) throw new Error('다시 로그인해 주세요');
+}
+
+// 날짜 인자는 모두 학년도 안의 지난(또는 이번) 주일이어야 한다.
+function requireSunday_(dateKey) {
+  if (validateSunday(dateKey, readSettings_().시작주일, todayKey_())) throw new Error(ADMIN_DATE_MESSAGE);
+}
+
+// 예외주차는 앞으로 올 주일도 미리 넣을 수 있다 (시작주일 이후의 주일이면 됨).
+function requireYearSunday_(dateKey) {
+  if (!isSundayKey(dateKey) || dateKey < readSettings_().시작주일) throw new Error(ADMIN_DATE_MESSAGE);
+}
+
+// 마지막 소속 변경보다 앞 주일로 옮기거나 빼거나 다시 넣으면 그 사이 소속을 되돌려 셀 수 없으므로 막는다.
+function requireAfterLastChange_(person, dateKey) {
+  var last = lastMembershipChange(readTable_('변경이력'), person.학생ID);
+  if (last && dateKey < last) {
+    var name = displayNameMap(readTable_('학생'))[person.학생ID] || person.이름;
+    throw new Error(name + '은 ' + monthDayLabel_(last) + ' 주일에 마지막으로 바뀌었어요. 그날이나 그 뒤 주일을 골라 주세요');
+  }
+}
+
+function findPerson_(id) {
+  var found = readTable_('학생').find(function (s) { return s.학생ID === id; });
+  if (!found) throw new Error('없는 사람이에요. 화면을 새로 불러 주세요.');
+  return found;
+}
+
+function adminHistory_(person, kind, before, after, dateKey) {
+  appendRows_('변경이력', [{
+    처리일시: nowStamp_(), 학생ID: person.학생ID, 이름: person.이름, 종류: kind, 이전: before, 이후: after,
+    적용주일: dateKey, 처리자: '관리자',
+  }]);
+}
+
+// 잠금 안에서 일하고, 잠금 밖에서 대시보드 기억을 지운다. 중간에 멈춰도 일부가 쓰였을 수 있으므로 늘 지운다.
+function adminWrite_(token, fn) {
+  requireAdmin_(token);
+  try {
+    return withLock_(fn);
+  } finally {
+    clearDashCache_();
+  }
+}
+
+// ── 명단 ─────────────────────────────────────────────
+
+// 반, 사람(뺀 사람 포함), 예외주차, 설정, 학년도 주일 목록. 장기결석은 최근 주일까지 넣어 센다.
+function getAdminData(token) {
+  requireAdmin_(token);
+  var settings = readSettings_();
+  var sunday = defaultSunday(todayKey_());
+  var students = readTable_('학생');
+  var excluded = excludedWeeks_();
+  var names = displayNameMap(students);
+  var marked = markLongAbsent(students, readTable_('출석'), excludedMap_(excluded),
+    settings.시작주일, addWeeks(sunday, 1), settings.장기결석기준);
+  return {
+    학년도: settings.학년도,
+    시작주일: settings.시작주일,
+    기준: { 장기결석: settings.장기결석기준, 등반: settings.등반기준 },
+    defaultSunday: sunday,
+    sundays: sundaysBetween(settings.시작주일, sunday),
+    upcomingSundays: sundaysBetween(addWeeks(sunday, 1), addWeeks(sunday, 26)),
+    classes: sortedClasses_(),
+    people: marked.map(function (s) {
+      return {
+        학생ID: s.학생ID, 구분: s.구분, 이름: s.이름, 표시이름: names[s.학생ID] || s.이름,
+        학년: s.학년, 반: s.반, 뺀주일: s.뺀주일, 장기결석: s.장기결석,
+      };
+    }),
+    excluded: excluded,
+  };
+}
+
+// person = { 구분, 이름, 학년, 반 }. 담임교사면 그 반 담당교사도 이 사람으로 바꾼다.
+function adminAddPerson(token, person, dateKey) {
+  return adminWrite_(token, function () {
+    person = person || {};
+    requireSunday_(dateKey);
+    var cls = findClass_(person.반);
+    var errors = validateAdminPerson({ cls: cls, 구분: person.구분, 이름: person.이름, 학년: person.학년 });
+    if (errors.length) throw new Error(errors.join('\n'));
+    var row = {
+      학생ID: nextPersonId(readTable_('학생'), PERSON_PREFIX[person.구분]),
+      구분: person.구분, 이름: cleanName_(person.이름), 학년: personGrade_(person.구분, cls, person.학년),
+      반: cls.반, 뺀주일: '', 등록일: dateKey,
+    };
+    appendRows_('학생', [row]);
+    if (row.구분 === TEACHER_KIND) {
+      var classRow = readTable_('반').find(function (c) { return c.반 === cls.반; });
+      updateRows_('반', [Object.assign({}, classRow, { 담당교사: row.이름 })]);
+    }
+    adminHistory_(row, '등록', '', cls.반, dateKey);
+    return { 학생ID: row.학생ID };
+  });
+}
+
+function adminMovePerson(token, id, classKey, dateKey) {
+  return adminWrite_(token, function () {
+    requireSunday_(dateKey);
+    var person = findPerson_(id);
+    findClass_(classKey);
+    requireAfterLastChange_(person, dateKey);
+    var classRows = readTable_('반');
+    var plan = planMove({
+      person: person,
+      target: classRows.find(function (c) { return c.반 === classKey; }),
+      classRows: classRows,
+      dateKey: dateKey,
+      stamp: nowStamp_(),
+    });
+    if (plan.errors.length) throw new Error(plan.errors.join('\n'));
+    updateRows_('학생', [plan.student]);
+    if (plan.classUpdates.length) updateRows_('반', plan.classUpdates);
+    appendRows_('변경이력', [plan.history]);
+    return { 학생ID: id };
+  });
+}
+
+function adminRemovePerson(token, id, dateKey) {
+  return adminWrite_(token, function () {
+    requireSunday_(dateKey);
+    var person = findPerson_(id);
+    if (person.뺀주일) throw new Error('이미 명단에서 빠져 있어요');
+    requireAfterLastChange_(person, dateKey);
+    updateRows_('학생', [Object.assign({}, person, { 뺀주일: dateKey })]);
+    adminHistory_(person, '빼기', '', '', dateKey);
+    return { 학생ID: id };
+  });
+}
+
+function adminRestorePerson(token, id, dateKey) {
+  return adminWrite_(token, function () {
+    requireSunday_(dateKey);
+    var person = findPerson_(id);
+    if (!person.뺀주일) throw new Error('명단에 있는 사람이에요');
+    requireAfterLastChange_(person, dateKey);
+    updateRows_('학생', [Object.assign({}, person, { 뺀주일: '' })]);
+    adminHistory_(person, '다시넣기', '', '', dateKey);
+    return { 학생ID: id };
+  });
+}
+
+// 학생 탭의 이름만 고친다. 지난 출석 줄의 이름은 그날 기록이므로 그대로 둔다.
+function adminRenamePerson(token, id, name) {
+  return adminWrite_(token, function () {
+    var clean = cleanName_(name);
+    if (clean.length < 1 || clean.length > NAME_MAX) throw new Error('이름을 1~20글자로 넣어 주세요');
+    var person = findPerson_(id);
+    if (person.이름 === clean) return { 학생ID: id, 이름: clean };
+    updateRows_('학생', [Object.assign({}, person, { 이름: clean })]);
+    adminHistory_(Object.assign({}, person, { 이름: clean }), '이름고치기', person.이름, clean, defaultSunday(todayKey_()));
+    return { 학생ID: id, 이름: clean };
+  });
+}
+
+// ── 예외인정 ─────────────────────────────────────────
+
+// 학년도 안의 결석·예외인정 줄 전부(사유 없는 결석 포함, 최근 날짜부터)와 사람별 인정 횟수
+function getExceptionData(token) {
+  requireAdmin_(token);
+  var start = readSettings_().시작주일;
+  var students = readTable_('학생');
+  var nameById = {};
+  students.forEach(function (s) { nameById[s.학생ID] = s.이름; });
+  var display = displayNameMap(students);
+  var counts = {};
+  var items = readTable_('출석')
+    .filter(function (a) { return a.날짜 >= start && (a.상태 === '결석' || a.예외 === '예외'); })
+    .sort(function (a, b) { return compareText_(b.날짜, a.날짜) || compareText_(a.학생ID, b.학생ID); })
+    .map(function (a) {
+      var exception = a.예외 === '예외';
+      if (exception) counts[a.학생ID] = (counts[a.학생ID] || 0) + 1;
+      return {
+        날짜: a.날짜, 학생ID: a.학생ID, 이름: nameById[a.학생ID] || a.이름, 표시이름: display[a.학생ID] || a.이름,
+        반: a.반, 사유: a.사유 || '', 예외: exception,
+      };
+    });
+  return { items: items, counts: counts };
+}
+
+// 결석 하나를 예외인정(출석으로 셈)하거나 취소한다. 한 사람당 학년도 2번까지.
+function setException(token, id, dateKey, on) {
+  return adminWrite_(token, function () {
+    requireSunday_(dateKey);
+    var attendance = readTable_('출석');
+    var rec = attendance.find(function (a) { return a.학생ID === id && a.날짜 === dateKey; });
+    if (!rec) throw new Error('출석 기록이 없어요');
+    var students = readTable_('학생');
+    var person = students.find(function (s) { return s.학생ID === id; }) || { 학생ID: id, 이름: rec.이름 };
+    if (on) {
+      if (rec.상태 !== '결석' || rec.예외 === '예외') throw new Error('결석 기록만 인정할 수 있어요');
+      if (exceptionCount(attendance, id, readSettings_().시작주일) >= EXCEPTION_MAX) {
+        throw new Error((displayNameMap(students)[id] || person.이름) + '은 이미 2번 인정했어요');
+      }
+      updateRows_('출석', [Object.assign({}, rec, { 상태: '출석', 예외: '예외' })]);
+      adminHistory_(person, '예외인정', '', dateKey, dateKey);
+    } else {
+      if (rec.예외 !== '예외') throw new Error('예외인정한 기록이 아니에요');
+      updateRows_('출석', [Object.assign({}, rec, { 상태: '결석', 예외: '' })]);
+      adminHistory_(person, '예외취소', '', dateKey, dateKey);
+    }
+    return { 학생ID: id, 날짜: dateKey, 예외: !!on };
+  });
+}
+
+// ── 예외주차 (집계 제외 주) ──────────────────────────
+
+// 이미 있는 주일이면 사유만 바꾼다.
+function addExcludedWeek(token, dateKey, reason) {
+  return adminWrite_(token, function () {
+    requireYearSunday_(dateKey);
+    var text = normalizeCell(reason);
+    var found = readTable_('집계제외주').find(function (e) { return e.날짜 === dateKey; });
+    if (found) updateRows_('집계제외주', [Object.assign({}, found, { 사유: text })]);
+    else appendRows_('집계제외주', [{ 날짜: dateKey, 사유: text }]);
+    return { 날짜: dateKey, 사유: text };
+  });
+}
+
+function removeExcludedWeek(token, dateKey) {
+  return adminWrite_(token, function () {
+    requireYearSunday_(dateKey);
+    var rows = readTable_('집계제외주')
+      .filter(function (e) { return e.날짜 === dateKey; })
+      .map(function (e) { return e._row; });
+    if (rows.length) deleteRows_('집계제외주', rows);
+    return { 날짜: dateKey };
+  });
+}
+
+// ── 명단 교체 (새 학년도 엑셀) ───────────────────────
+
+var ARCHIVE_FAIL_MESSAGE = '보관 파일을 만들지 못해서 교체를 멈췄어요. 아무것도 바뀌지 않았어요.';
+var EMPTY_ROSTER_MESSAGE = '명단에 사람이 없어요';
+var REPLACE_TABS = ['반', '학생', '변경이력', '출석', '집계제외주', '설정'];
+
+// rows = 화면이 엑셀에서 읽은 줄({ 구분, 이름, 학년, 반, 담당교사, _row }), settings = { 학년도, 시작주일 }.
+// 새 학년도는 앞으로 올 수 있으므로 시작주일은 주일인지만 본다.
+function checkRoster_(rows, settings) {
+  rows = rows || [];
+  settings = settings || {};
+  var year = normalizeCell(settings.학년도);
+  var start = normalizeCell(settings.시작주일);
+  var errors = [];
+  if (!/^\d{4}$/.test(year)) errors.push('학년도를 4자리로 넣어 주세요');
+  if (!isSundayKey(start)) errors.push('시작주일은 주일 날짜로 골라 주세요');
+  if (!rows.length) return { errors: errors.concat([EMPTY_ROSTER_MESSAGE]), year: year, start: start, built: null };
+  var headerErrors = validateRosterHeader(Object.keys(rows[0]));
+  if (headerErrors.length) return { errors: errors.concat(headerErrors), year: year, start: start, built: null };
+  var built = buildRoster(rows, start, nowStamp_());
+  errors = errors.concat(built.errors);
+  // 빈 명단으로 지금 자료를 지우지 않게 막는다 (담임교사는 엑셀 줄이 아니라 담당교사 열에서 생김).
+  if (!built.errors.length && !built.students.some(function (s) { return s.구분 !== TEACHER_KIND; })) errors.push(EMPTY_ROSTER_MESSAGE);
+  return { errors: errors, year: year, start: start, built: built };
+}
+
+function rosterCounts_(built) {
+  var counts = { 학생: 0, 행정교사: 0, 담임교사: 0, 반: built ? built.classes.length : 0 };
+  if (built) built.students.forEach(function (s) { counts[s.구분] += 1; });
+  return counts;
+}
+
+// 검사만 하고 아무것도 쓰지 않는다.
+function previewRoster(token, rows, settings) {
+  requireAdmin_(token);
+  var checked = checkRoster_(rows, settings);
+  return { errors: checked.errors, counts: rosterCounts_(checked.errors.length ? null : checked.built) };
+}
+
+// 지금 파일을 "<지금 학년도> 출석부(보관)"으로 복사한 뒤에만 비우고 새 명단을 넣는다.
+// 탭이 빠졌거나 복사가 실패하면 아무것도 쓰지 않고 멈춘다. 복사 뒤 쓰다가 멈추면 보관 파일 주소를 알려 준다.
+function replaceRoster(token, rows, settings) {
+  return adminWrite_(token, function () {
+    var checked = checkRoster_(rows, settings);
+    if (checked.errors.length) throw new Error(errorSummary_(checked.errors));
+    // 탭이 없으면 여기서 오류가 나서 복사도 쓰기도 하지 않는다.
+    REPLACE_TABS.forEach(function (name) { readHeader_(name); });
+    var archiveUrl;
+    try {
+      archiveUrl = copySpreadsheet_(readSettings_().학년도 + ' 출석부(보관)');
+    } catch (e) {
+      throw new Error(ARCHIVE_FAIL_MESSAGE);
+    }
+    try {
+      replaceRows_('반', checked.built.classes);
+      replaceRows_('학생', checked.built.students);
+      replaceRows_('변경이력', checked.built.history);
+      replaceRows_('출석', []);
+      replaceRows_('집계제외주', []);
+      writeSettings_({ 학년도: checked.year, 시작주일: checked.start });
+    } catch (e) {
+      throw new Error('명단 교체가 중간에 멈췄어요. 이전 자료는 보관 파일에 있어요: ' + archiveUrl);
+    }
+    return { archiveUrl: archiveUrl, counts: rosterCounts_(checked.built) };
+  });
 }
 
 // ═══ Setup.gs ═══
@@ -990,12 +1539,34 @@ function loadTestData_() {
   return result;
 }
 
-// 없는 탭만 만들고 열 이름을 쓴다. 이미 있는 데이터는 건드리지 않는다. 알릴 말을 돌려준다.
+// 이미 있는 탭에 빠진 열 이름을 1행 맨 끝에 덧붙인다. 덧붙인 열 이름을 돌려준다.
+// 예전 버전으로 만든 시트에 새 열(예: 출석 탭의 예외)을 더할 때 쓴다.
+function addMissingColumns_(sheet, headers) {
+  var lastCol = sheet.getLastColumn();
+  var have = lastCol === 0 ? [] : sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(normalizeCell);
+  var added = [];
+  headers.forEach(function (h) {
+    if (have.indexOf(h) >= 0) return;
+    var col = lastCol + added.length + 1;
+    sheet.getRange(1, col, sheet.getMaxRows(), 1).setNumberFormat('@');
+    sheet.getRange(1, col).setValue(h).setFontWeight('bold');
+    added.push(h);
+  });
+  return added;
+}
+
+// 없는 탭만 만들고 열 이름을 쓴다. 이미 있는 데이터는 건드리지 않는다. 있는 탭에 빠진 열은 덧붙인다. 알릴 말을 돌려준다.
 function setupSheets_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ss.setSpreadsheetTimeZone('Asia/Seoul');
+  var notes = [];
   Object.keys(TABLES).forEach(function (name) {
-    if (ss.getSheetByName(name)) return;
+    var existing = ss.getSheetByName(name);
+    if (existing) {
+      var added = addMissingColumns_(existing, TABLES[name]);
+      if (added.length) notes.push("'" + name + "' 탭에 " + added.join(', ') + ' 열을 더했어요.');
+      return;
+    }
     var sheet = ss.insertSheet(name);
     var headers = TABLES[name];
     sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('@');
@@ -1008,9 +1579,9 @@ function setupSheets_() {
   });
   if (readTable_('설정').length === 0) {
     var year = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy');
-    writeSettings_({ 학년도: year, 시작주일: sundaysBetween(year + '-01-01', year + '-01-07')[0], 연속결석기준: 3, 등반기준: 3 });
+    writeSettings_({ 학년도: year, 시작주일: sundaysBetween(year + '-01-01', year + '-01-07')[0], 장기결석기준: 4, 등반기준: 3 });
   }
-  var warnings = [];
+  var warnings = notes;
   if (Session.getScriptTimeZone() !== 'Asia/Seoul') {
     warnings.push('Apps Script 프로젝트 설정에서 시간대를 서울로 바꿔 주세요.');
   }
