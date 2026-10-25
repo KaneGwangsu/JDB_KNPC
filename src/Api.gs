@@ -57,7 +57,7 @@ function getClassSheet(classKey, dateKey) {
 
 // 잠금 안에서 표를 새로 읽어, 두 휴대폰이 같은 반을 저장해도 한 학생의 한 주일은 한 줄로 남게 한다.
 function saveClassSheet(classKey, dateKey, entries) {
-  return withLock_(function () {
+  var result = withLock_(function () {
     findClass_(classKey);
     checkSunday_(dateKey);
     var data = rosterData_();
@@ -73,16 +73,18 @@ function saveClassSheet(classKey, dateKey, entries) {
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
     if (plan.updates.length) updateRows_('출석', plan.updates);
     if (plan.inserts.length) appendRows_('출석', plan.inserts);
-    clearDashCache_();
     return { saved: plan.saved, savedAt: savedAt };
   });
+  clearDashCache_();
+  return result;
 }
 
 // ── 대시보드 (reference 모양) ────────────────────────
 // 올해 데이터를 한 번에 보내고 계산은 화면(DashCalc.html)에서 한다. 결석 사유는 넣지 않는다.
 
 function getDashboardData() {
-  var cached = readDashCache_();
+  var gen = dashGen_();
+  var cached = readDashCache_(gen);
   if (cached) return cached;
   var data = buildDashboardData({
     settings: readSettings_(),
@@ -94,7 +96,7 @@ function getDashboardData() {
     attendance: readTable_('출석'),
     excluded: excludedWeeks_(),
   });
-  writeDashCache_(JSON.stringify(data));
+  writeDashCache_(gen, JSON.stringify(data));
   return data;
 }
 

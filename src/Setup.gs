@@ -4,7 +4,7 @@ var TEST_DATA_SEED = 20261024;
 
 // 명단 줄로 반·학생·변경이력을 새로 채우고 출석 기록을 비운다. 집계제외주는 그대로 둔다.
 function importRoster_(rows) {
-  return withLock_(function () {
+  var result = withLock_(function () {
     var start = readSettings_().시작주일;
     var built = buildRoster(rows, start, nowStamp_());
     if (built.errors.length) return { errors: built.errors, students: 0, classes: 0 };
@@ -15,14 +15,15 @@ function importRoster_(rows) {
     replaceRows_('학생', built.students);
     replaceRows_('변경이력', built.history);
     replaceRows_('출석', []);
-    clearDashCache_();
     return { errors: [], students: built.students.length, classes: built.classes.length };
   });
+  clearDashCache_();
+  return result;
 }
 
 // 오늘 기준 지난 8주의 가짜 데이터로 모든 탭을 덮어쓴다.
 function loadTestData_() {
-  return withLock_(function () {
+  var result = withLock_(function () {
     var d = buildTestData(defaultSunday(todayKey_()), 8, TEST_DATA_SEED);
     writeSettings_(d.settings);
     replaceRows_('반', d.classes);
@@ -30,9 +31,10 @@ function loadTestData_() {
     replaceRows_('변경이력', d.history);
     replaceRows_('출석', d.attendance);
     replaceRows_('집계제외주', d.excluded);
-    clearDashCache_();
     return { students: d.students.length, attendance: d.attendance.length };
   });
+  clearDashCache_();
+  return result;
 }
 
 // 없는 탭만 만들고 열 이름을 쓴다. 이미 있는 데이터는 건드리지 않는다. 알릴 말을 돌려준다.

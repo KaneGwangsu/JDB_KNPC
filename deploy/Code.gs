@@ -622,35 +622,62 @@ function cacheRemove_(key) { return backend_().cacheRemove(key); }
 function newToken_() { return backend_().newToken(); }
 
 // ── 대시보드 서버 기억 ───────────────────────────────
-// getDashboardData 결과를 5분 기억한다. 한 칸에 100KB까지라 9만 자씩 나눠 넣고 조각 수를 따로 둔다.
-// 조각 수를 마지막에 쓰고 처음에 읽으므로, 지울 때는 조각 수만 지우면 된다.
+// getDashboardData 결과를 5분 기억한다. 한 칸에 100KB까지라 조각으로 나눠 넣는다.
+// 한글은 한 글자가 3바이트라 조각은 3만 자로 자른다. 조각 수는 마지막에 쓰고 처음에 읽는다.
+// 저장할 때마다 세대(dash.gen)를 바꾼다. 기억은 시트를 읽기 전의 세대 이름으로 넣으므로,
+// 읽는 사이에 저장이 끼어들면 그 결과는 다시 쓰이지 않는다.
+// 기억은 빠르게 하려는 것뿐이라, 기억 쪽 오류는 삼키고 시트에서 읽는다.
 
 var DASH_CACHE_KEY = 'dash.v1';
+var DASH_GEN_KEY = 'dash.gen';
 var DASH_CACHE_SECONDS = 300;
-var DASH_CHUNK = 90000;
-var DASH_MAX_CHUNKS = 9;
+var DASH_GEN_SECONDS = 21600;
+var DASH_CHUNK = 30000;
+var DASH_MAX_CHUNKS = 15;
 
-function readDashCache_() {
-  var n = Number(cacheGet_(DASH_CACHE_KEY + '.n'));
+function safeCacheGet_(key) {
+  try { return cacheGet_(key); } catch (e) { return null; }
+}
+
+function safeCachePut_(key, value, seconds) {
+  try { cachePut_(key, value, seconds); return true; } catch (e) { return false; }
+}
+
+// 지금 세대. 없으면 새로 만든다.
+function dashGen_() {
+  var gen = safeCacheGet_(DASH_GEN_KEY);
+  if (gen) return gen;
+  gen = newToken_();
+  safeCachePut_(DASH_GEN_KEY, gen, DASH_GEN_SECONDS);
+  return gen;
+}
+
+function readDashCache_(gen) {
+  var base = DASH_CACHE_KEY + '.' + gen;
+  var n = Number(safeCacheGet_(base + '.n'));
   if (!n) return null;
   var text = '';
   for (var i = 0; i < n; i++) {
-    var part = cacheGet_(DASH_CACHE_KEY + '.' + i);
+    var part = safeCacheGet_(base + '.' + i);
     if (part === null || part === undefined) return null;
     text += part;
   }
   try { return JSON.parse(text); } catch (e) { return null; }
 }
 
-function writeDashCache_(json) {
+function writeDashCache_(gen, json) {
+  var base = DASH_CACHE_KEY + '.' + gen;
   var n = Math.ceil(json.length / DASH_CHUNK);
   if (n > DASH_MAX_CHUNKS) return;
-  for (var i = 0; i < n; i++) cachePut_(DASH_CACHE_KEY + '.' + i, json.slice(i * DASH_CHUNK, (i + 1) * DASH_CHUNK), DASH_CACHE_SECONDS);
-  cachePut_(DASH_CACHE_KEY + '.n', String(n), DASH_CACHE_SECONDS);
+  for (var i = 0; i < n; i++) {
+    if (!safeCachePut_(base + '.' + i, json.slice(i * DASH_CHUNK, (i + 1) * DASH_CHUNK), DASH_CACHE_SECONDS)) return;
+  }
+  safeCachePut_(base + '.n', String(n), DASH_CACHE_SECONDS);
 }
 
+// 세대를 바꿔 지금까지의 기억을 못 쓰게 한다. 시트 쓰기가 반영된 뒤(잠금 밖)에 부른다.
 function clearDashCache_() {
-  cacheRemove_(DASH_CACHE_KEY + '.n');
+  safeCachePut_(DASH_GEN_KEY, newToken_(), DASH_GEN_SECONDS);
 }
 
 function readSettings_() {
@@ -874,7 +901,7 @@ function getClassSheet(classKey, dateKey) {
 
 // 잠금 안에서 표를 새로 읽어, 두 휴대폰이 같은 반을 저장해도 한 학생의 한 주일은 한 줄로 남게 한다.
 function saveClassSheet(classKey, dateKey, entries) {
-  return withLock_(function () {
+  var result = withLock_(function () {
     findClass_(classKey);
     checkSunday_(dateKey);
     var data = rosterData_();
@@ -890,16 +917,18 @@ function saveClassSheet(classKey, dateKey, entries) {
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
     if (plan.updates.length) updateRows_('출석', plan.updates);
     if (plan.inserts.length) appendRows_('출석', plan.inserts);
-    clearDashCache_();
     return { saved: plan.saved, savedAt: savedAt };
   });
+  clearDashCache_();
+  return result;
 }
 
 // ── 대시보드 (reference 모양) ────────────────────────
 // 올해 데이터를 한 번에 보내고 계산은 화면(DashCalc.html)에서 한다. 결석 사유는 넣지 않는다.
 
 function getDashboardData() {
-  var cached = readDashCache_();
+  var gen = dashGen_();
+  var cached = readDashCache_(gen);
   if (cached) return cached;
   var data = buildDashboardData({
     settings: readSettings_(),
@@ -911,7 +940,7 @@ function getDashboardData() {
     attendance: readTable_('출석'),
     excluded: excludedWeeks_(),
   });
-  writeDashCache_(JSON.stringify(data));
+  writeDashCache_(gen, JSON.stringify(data));
   return data;
 }
 
@@ -928,7 +957,7 @@ var TEST_DATA_SEED = 20261024;
 
 // 명단 줄로 반·학생·변경이력을 새로 채우고 출석 기록을 비운다. 집계제외주는 그대로 둔다.
 function importRoster_(rows) {
-  return withLock_(function () {
+  var result = withLock_(function () {
     var start = readSettings_().시작주일;
     var built = buildRoster(rows, start, nowStamp_());
     if (built.errors.length) return { errors: built.errors, students: 0, classes: 0 };
@@ -939,14 +968,15 @@ function importRoster_(rows) {
     replaceRows_('학생', built.students);
     replaceRows_('변경이력', built.history);
     replaceRows_('출석', []);
-    clearDashCache_();
     return { errors: [], students: built.students.length, classes: built.classes.length };
   });
+  clearDashCache_();
+  return result;
 }
 
 // 오늘 기준 지난 8주의 가짜 데이터로 모든 탭을 덮어쓴다.
 function loadTestData_() {
-  return withLock_(function () {
+  var result = withLock_(function () {
     var d = buildTestData(defaultSunday(todayKey_()), 8, TEST_DATA_SEED);
     writeSettings_(d.settings);
     replaceRows_('반', d.classes);
@@ -954,9 +984,10 @@ function loadTestData_() {
     replaceRows_('변경이력', d.history);
     replaceRows_('출석', d.attendance);
     replaceRows_('집계제외주', d.excluded);
-    clearDashCache_();
     return { students: d.students.length, attendance: d.attendance.length };
   });
+  clearDashCache_();
+  return result;
 }
 
 // 없는 탭만 만들고 열 이름을 쓴다. 이미 있는 데이터는 건드리지 않는다. 알릴 말을 돌려준다.

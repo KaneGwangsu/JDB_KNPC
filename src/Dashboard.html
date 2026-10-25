@@ -57,8 +57,22 @@ function stampLabel(stamp) {
 function summaryLine(data) {
   var week = data.weeks[data.weeks.length - 1];
   var row = dcWeeklyCounts(data, 'students', [week])[0];
-  return { week: md(week), present: row.present, enrolled: row.enrolled, streaks: dcStreaks(data).length, excluded: row.excluded };
+  return {
+    week: md(week), present: row.present, enrolled: row.enrolled,
+    streaks: dcStreaks(data).length, threshold: data.기준.연속결석, excluded: row.excluded,
+  };
 }
+
+// 반별 출석부 표는 1년치 전체 보기면 계산이 무거워서, 같은 데이터·보기·기간이면 지난 결과를 쓴다
+// (상세 패널을 열고 닫을 때마다 다시 계산하지 않게).
+var rosterViewMemo = (function () {
+  var last = null;
+  return function (data, view, weeks) {
+    var key = view + '|' + weeks.join(',');
+    if (!last || last.data !== data || last.key !== key) last = { data: data, key: key, cards: dcRosterView(data, view, weeks) };
+    return last.cards;
+  };
+})();
 
 function cellHtml(cell, hasReason) {
   if (cell.state === 'o') return '<span class="dash-badge is-o" aria-label="출석"></span>';
@@ -194,7 +208,7 @@ var DashboardView = (function () {
       var s = summaryLine(d);
       html += '<p class="dash-summary"><span>' + esc(s.week) + ' 주일 학생 출석 <b>' + s.present + '명</b> / 재적 ' + s.enrolled + '명' +
         (s.excluded !== null ? ' (' + esc(s.excluded || '집계 제외') + ', 집계 제외)' : '') +
-        ' · 3주 이상 연속 결석 학생 <b>' + s.streaks + '명</b></span> ' +
+        ' · ' + s.threshold + '주 이상 연속 결석 학생 <b>' + s.streaks + '명</b></span> ' +
         '<span class="dash-stamp">' + esc(stampLabel(d.기준시각)) + ' · <button type="button" class="dash-link" data-act="refresh">새로 고침</button></span></p>';
     }
     return html;
@@ -419,7 +433,7 @@ var DashboardView = (function () {
     if (!weeks.length) return html + '<p class="dash-empty">선택한 기간에 기록된 주일이 없어요</p>';
     var teacherOf = {};
     d.classes.forEach(function (c) { teacherOf[c.key] = c.teacher; });
-    html += '<div class="dash-grid">' + dcRosterView(d, state.rosterView, weeks).map(function (card) {
+    html += '<div class="dash-grid">' + rosterViewMemo(d, state.rosterView, weeks).map(function (card) {
       var students = card.rows.filter(function (r) { return r.person.role === '학생'; }).length;
       var note = card.id === 'teachers' ? '담임교사 ' + card.rows.length + '명의 주차별 출석입니다.'
         : card.id === 'admin' ? '행정교사 ' + card.rows.length + '명의 주차별 출석입니다.'
