@@ -64,3 +64,10 @@ test('mergeMembers: 눌러 둔 값은 유지하고 새 사람은 미입력', () 
   const merged = plain(V.mergeMembers(fresh, current));
   assert.deepEqual(merged.map(x => [x.학생ID, x.상태, x.사유]), [['S1', '출석', ''], ['S2', '결석', '감기'], ['S3', '', '']]);
 });
+
+test('cleanTypedName: 앞뒤 공백을 지우고 안의 공백은 하나로', () => {
+  assert.equal(V.cleanTypedName('  Jessica  Kim '), 'Jessica Kim');
+  assert.equal(V.cleanTypedName('김 새봄'), '김 새봄');
+  assert.equal(V.cleanTypedName('Ssss'), 'Ssss');
+  assert.equal(V.cleanTypedName('   '), '');
+});
