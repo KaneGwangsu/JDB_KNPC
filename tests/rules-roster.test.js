@@ -25,9 +25,9 @@ test('buildRoster: 반 순서, 학년과 상관없는 반, ID, 등록 이력', (
   assert.deepEqual(r.classes.map(c => c.반), ['1학년 1반', '2학년 3반', '성경고사반', '새친구반', '행정팀']);
   assert.deepEqual(r.classes[2], { 반: '성경고사반', 학년: '', 반이름: '성경고사반', 담당교사: '조태호', 구분: '학생', 순서: 3 });
   assert.equal(r.classes[4].구분, '행정교사');
-  assert.deepEqual(r.students.map(s => s.학생ID), ['S0001', 'S0002', 'S0003', 'S0004', 'S0005', 'S0006', 'T0001']);
+  assert.deepEqual(r.students.map(s => s.학생ID), ['S0001', 'S0002', 'S0003', 'S0004', 'S0005', 'S0006', 'T0001', 'H0001', 'H0002', 'H0003', 'H0004']);
   assert.deepEqual(r.students[2], { 학생ID: 'S0003', 구분: '학생', 이름: '강현성', 학년: '2학년', 반: '2학년 3반', 상태: '재적', 등록일: '2026-01-04' });
-  assert.equal(r.history.length, 7);
+  assert.equal(r.history.length, 11);
   assert.deepEqual(r.history[0], { 처리일시: '2026-01-04 09:00', 학생ID: 'S0001', 이름: '강현성', 종류: '등록', 이전: '', 이후: '1학년 1반', 적용주일: '2026-01-04' });
 });
 test('buildRoster: 앞뒤 공백과 빈 줄을 정리한다', () => {
@@ -36,8 +36,7 @@ test('buildRoster: 앞뒤 공백과 빈 줄을 정리한다', () => {
     { 구분: '', 이름: '', 학년: '', 반: '', 담당교사: '' },
   ], '2026-01-04', '2026-01-04 09:00'));
   assert.deepEqual(r.errors, []);
-  assert.equal(r.students.length, 1);
-  assert.equal(r.students[0].이름, '강현성');
+  assert.deepEqual(r.students.map(s => s.이름), ['강현성', '김형석']);
   assert.equal(r.students[0].반, '1학년 1반');
   assert.equal(r.classes[0].담당교사, '김형석');
 });
@@ -65,4 +64,25 @@ test('buildRoster: 잘못된 줄을 줄 번호와 함께 알려 준다', () => {
 test('validateRosterHeader', () => {
   assert.deepEqual(plain(R.validateRosterHeader(['구분', '이름', '학년', '반', '담당교사', '비고'])), []);
   assert.deepEqual(plain(R.validateRosterHeader(['구분', '이름', '학년', '반'])), ["열 이름이 달라요: '담당교사' 열이 없어요"]);
+});
+
+test('buildRoster: 반마다 담임교사 한 명을 만든다', () => {
+  const rows = [
+    { 구분: '학생', 이름: '가', 학년: '1학년', 반: '1반', 담당교사: '김선생' },
+    { 구분: '학생', 이름: '나', 학년: '1학년', 반: '2반', 담당교사: '이선생' },
+    { 구분: '학생', 이름: '다', 학년: '2학년', 반: '1반', 담당교사: '김선생' },
+    { 구분: '학생', 이름: '라', 학년: '1학년', 반: '새친구반', 담당교사: '박선생' },
+    { 구분: '행정교사', 이름: '정팀장', 학년: '', 반: '행정팀', 담당교사: '정팀장' },
+  ];
+  const r = plain(R.buildRoster(rows, '2026-01-04', '2026-01-04 09:00'));
+  const t = r.students.filter(s => s.구분 === '담임교사');
+  assert.deepEqual(t.map(s => [s.학생ID, s.이름, s.반, s.학년]),
+    [['H0001', '김선생', '1학년 1반', '1학년'], ['H0002', '이선생', '1학년 2반', '1학년'], ['H0003', '박선생', '새친구반', '']]);
+  assert.ok(t.every(s => s.상태 === '재적' && s.등록일 === '2026-01-04'));
+  assert.ok(r.history.some(h => h.학생ID === 'H0003' && h.종류 === '등록' && h.이후 === '새친구반'));
+  assert.deepEqual(r.students.slice(0, 5).map(s => s.학생ID), ['S0001', 'S0002', 'S0003', 'S0004', 'T0001']);
+});
+test('buildRoster: 엑셀 구분에 담임교사를 적으면 받지 않는다', () => {
+  const r = R.buildRoster([{ 구분: '담임교사', 이름: '김', 학년: '1학년', 반: '1반', 담당교사: '김' }], '2026-01-04', 's');
+  assert.deepEqual(plain(r.errors), ['2번째 줄: 담임교사는 담당교사 열에서 자동으로 만들어져요']);
 });

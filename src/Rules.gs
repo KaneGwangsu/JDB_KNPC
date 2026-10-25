@@ -75,7 +75,10 @@ function sundaysBetween(startKey, endKey) {
 
 var ROSTER_HEADERS = ['구분', '이름', '학년', '반', '담당교사'];
 var GRADES = ['1학년', '2학년', '3학년'];
-var KINDS = ['학생', '행정교사'];
+var TEACHER_KIND = '담임교사';
+var UPLOAD_KINDS = ['학생', '행정교사'];
+// 담임교사는 엑셀에 적지 않고 담당교사 열에서 만든다.
+var KINDS = UPLOAD_KINDS.concat([TEACHER_KIND]);
 
 // "1반"~"9반"처럼 숫자+반이면 학년별 반이다.
 function isGradeClass_(className) {
@@ -96,7 +99,8 @@ function validateRosterHeader(headers) {
 function rowErrors_(r, line) {
   var errors = [];
   if (!r.이름) errors.push(line + '번째 줄: 이름이 비어 있어요');
-  if (KINDS.indexOf(r.구분) < 0) errors.push(line + "번째 줄: 구분은 '학생' 또는 '행정교사'여야 해요");
+  if (r.구분 === TEACHER_KIND) return [line + '번째 줄: 담임교사는 담당교사 열에서 자동으로 만들어져요'];
+  if (UPLOAD_KINDS.indexOf(r.구분) < 0) errors.push(line + "번째 줄: 구분은 '학생' 또는 '행정교사'여야 해요");
   if (r.학년 && GRADES.indexOf(r.학년) < 0) errors.push(line + '번째 줄: 학년은 1학년, 2학년, 3학년 중 하나여야 해요');
   if (!r.반) errors.push(line + '번째 줄: 반이 비어 있어요');
   else if (isGradeClass_(r.반) && !r.학년) errors.push(line + '번째 줄: ' + r.반 + '은 학년이 필요해요');
@@ -171,6 +175,19 @@ function buildRoster(rows, startSunday, stamp) {
       반: r.key, 상태: '재적', 등록일: startSunday,
     };
   });
+  // 반마다 담당교사를 담임교사로 넣는다. 행정교사 줄이 있는 사람(행정팀장)과 두 번째 담당 반은 건너뛴다.
+  var skip = {};
+  valid.forEach(function (r) { if (r.구분 === '행정교사') skip[r.이름] = true; });
+  var teacherCount = 0;
+  classes.forEach(function (c) {
+    if (!c.담당교사 || skip[c.담당교사]) return;
+    skip[c.담당교사] = true;
+    teacherCount += 1;
+    students.push({
+      학생ID: 'H' + pad4_(teacherCount), 구분: TEACHER_KIND, 이름: c.담당교사, 학년: c.학년,
+      반: c.반, 상태: '재적', 등록일: startSunday,
+    });
+  });
   var history = students.map(function (s) {
     return { 처리일시: stamp, 학생ID: s.학생ID, 이름: s.이름, 종류: '등록', 이전: '', 이후: s.반, 적용주일: startSunday };
   });
@@ -239,7 +256,8 @@ function rosterAt(data, classKey, dateKey) {
     members.push({ 학생ID: id, 이름: rec.이름, 학년: '', 구분: rec.구분, 장기결석: false, 상태: rec.상태, 사유: rec.사유 || '' });
   });
   return members.sort(function (a, b) {
-    return (a.장기결석 - b.장기결석) || compareText_(a.이름, b.이름) || compareText_(a.학생ID, b.학생ID);
+    return ((b.구분 === TEACHER_KIND) - (a.구분 === TEACHER_KIND)) || (a.장기결석 - b.장기결석) ||
+      compareText_(a.이름, b.이름) || compareText_(a.학생ID, b.학생ID);
   });
 }
 

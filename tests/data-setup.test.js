@@ -33,9 +33,9 @@ test('importRoster: 반·학생·이력을 채우고 출석을 비운다', () =>
     { 구분: '학생', 이름: '강현성', 학년: '1학년', 반: '1반', 담당교사: '김형석', _row: 2 },
     { 구분: '행정교사', 이름: '정재현', 학년: '', 반: '행정팀', 담당교사: '정재현', _row: 3 },
   ]));
-  assert.deepEqual(r, { errors: [], students: 2, classes: 2 });
-  assert.deepEqual(plain(ctx.readTable_('학생')).map(s => s.학생ID), ['S0001', 'T0001']);
-  assert.equal(ctx.readTable_('변경이력').length, 2);
+  assert.deepEqual(r, { errors: [], students: 3, classes: 2 });
+  assert.deepEqual(plain(ctx.readTable_('학생')).map(s => s.학생ID), ['S0001', 'T0001', 'H0001']);
+  assert.equal(ctx.readTable_('변경이력').length, 3);
   assert.equal(ctx.readTable_('변경이력')[0].처리일시, '2026-10-24 15:00');
   assert.equal(ctx.readTable_('출석').length, 0);
   assert.equal(ctx.readTable_('집계제외주').length, 1);

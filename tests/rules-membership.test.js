@@ -64,3 +64,7 @@ test('addDisplayNames', () => {
   assert.deepEqual(plain(R.addDisplayNames([m('S7', '김하윤', '2학년'), m('S8', '김하윤', '2학년')])).map(x => x.표시이름),
     ['김하윤 (S7)', '김하윤 (S8)']);
 });
+test('rosterAt: 담임교사가 맨 위', () => {
+  const d2 = Object.assign({}, data, { students: data.students.concat([{ 학생ID: 'H1', 구분: '담임교사', 이름: '하선생', 학년: '1학년', 반: '1학년 1반', 상태: '재적', 등록일: '2026-01-04' }]) });
+  assert.equal(R.rosterAt(d2, '1학년 1반', '2026-10-04')[0].학생ID, 'H1');
+});
