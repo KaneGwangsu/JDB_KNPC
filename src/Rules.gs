@@ -364,17 +364,28 @@ function planSave(p) {
     if (old && c.unmarked && old.반 !== p.classKey) return;
     plan.saved += 1;
     if (old) {
-      if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== c.reason) {
-        plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: c.reason, 저장시각: p.savedAt }));
+      // 예외인정 줄을 출석으로 두면 예외와 사유를 그대로 두고, 결석으로 바꾸면 예외를 지운다.
+      var keep = old.예외 === '예외' && c.status === '출석';
+      var reason = keep ? (old.사유 || '') : c.reason;
+      var exception = keep ? '예외' : '';
+      if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== reason || (old.예외 || '') !== exception) {
+        plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: reason, 예외: exception, 저장시각: p.savedAt }));
       }
       return;
     }
     plan.inserts.push({
       날짜: p.dateKey, 학생ID: c.member.학생ID, 이름: c.member.이름, 반: p.classKey,
-      구분: c.member.구분, 상태: c.status, 사유: c.reason, 저장시각: p.savedAt,
+      구분: c.member.구분, 상태: c.status, 사유: c.reason, 예외: '', 저장시각: p.savedAt,
     });
   });
   return plan;
+}
+
+// 그 사람의 예외인정 횟수 (학년도 시작 주일부터).
+function exceptionCount(attendance, personId, startSunday) {
+  return attendance.filter(function (a) {
+    return a.학생ID === personId && a.예외 === '예외' && a.날짜 >= startSunday;
+  }).length;
 }
 
 // ── 시트 구조 ────────────────────────────────────────

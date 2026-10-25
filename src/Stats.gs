@@ -56,12 +56,15 @@ function buildDashboardData(p) {
     };
     var clsAt = {};
     var moved = false;
+    var exceptions = [];
     (recordsById[s.학생ID] || []).forEach(function (a) {
       if (!inWeeks[a.날짜] || (a.상태 !== '출석' && a.상태 !== '결석')) return;
       row[a.날짜] = a.상태 === '출석' ? 1 : 0;
+      if (a.예외 === '예외') exceptions.push(a.날짜);
       if (a.반 !== s.반) { clsAt[a.날짜] = a.반; moved = true; }
     });
     if (moved) row.clsAt = clsAt;
+    if (exceptions.length) row.exceptions = exceptions.sort(compareText_);
     row.moves = movesOf_(s, eventsById[s.학생ID] || [], weeks);
     return row;
   });
@@ -78,14 +81,14 @@ function buildDashboardData(p) {
   };
 }
 
-// 사유가 있는 결석만 한 줄씩 (reference absence_reasons 모양 + person). 관리자 열쇠를 확인한 뒤에만 쓴다.
+// 사유가 있는 결석과 예외인정 줄을 한 줄씩 (reference absence_reasons 모양 + person, exception). 관리자 열쇠를 확인한 뒤에만 쓴다.
 function buildAbsenceReasons(students, attendance, startSunday) {
   var names = {};
   students.forEach(function (s) { names[s.학생ID] = s.이름; });
   return attendance
-    .filter(function (a) { return a.상태 === '결석' && a.사유 && a.날짜 >= startSunday; })
+    .filter(function (a) { return a.날짜 >= startSunday && (a.예외 === '예외' || (a.상태 === '결석' && a.사유)); })
     .sort(function (a, b) { return compareText_(a.날짜, b.날짜) || compareText_(a.학생ID, b.학생ID); })
     .map(function (a) {
-      return { id: a.학생ID + '_' + a.날짜, person: a.학생ID, name: names[a.학생ID] || a.이름, week: a.날짜, reason: a.사유 };
+      return { id: a.학생ID + '_' + a.날짜, person: a.학생ID, name: names[a.학생ID] || a.이름, week: a.날짜, reason: a.사유 || '', exception: a.예외 === '예외' };
     });
 }

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
-const { makeData, testData: d } = require('./helpers/dash-data');
+const { makeData, makeArgs, testData: d } = require('./helpers/dash-data');
 const data = makeData();
 const person = id => data.roster.find(p => p.id === id);
 
@@ -55,8 +55,21 @@ test('buildAbsenceReasons', () => {
   const list = plain(S.buildAbsenceReasons(d.students, d.attendance, '2026-08-30'));
   const sr = d.cases.specialReason;
   assert.deepEqual(list.find(r => r.person === sr.학생ID && r.week === sr.날짜),
-    { id: sr.학생ID + '_' + sr.날짜, person: sr.학생ID, name: d.students.find(s => s.학생ID === sr.학생ID).이름, week: sr.날짜, reason: '<b>병원</b> & "검사"' });
+    { id: sr.학생ID + '_' + sr.날짜, person: sr.학생ID, name: d.students.find(s => s.학생ID === sr.학생ID).이름, week: sr.날짜, reason: '<b>병원</b> & "검사"', exception: false });
   assert.ok(list.length > 10 && list.every(r => r.reason !== ''));
   assert.ok(list.every((r, i) => i === 0 || list[i - 1].week <= r.week));
   assert.deepEqual(plain(S.buildAbsenceReasons(d.students, d.attendance, '2026-10-19')), []);
+});
+
+test('예외인정은 1이고 exceptions에 날짜가 있다', () => {
+  const S = load(['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs']);
+  const base = makeArgs();
+  const att = d.attendance.map(a => a.학생ID === d.cases.streak && a.날짜 === '2026-10-18' ? Object.assign({}, a, { 상태: '출석', 예외: '예외' }) : a);
+  const p = plain(S.buildDashboardData(Object.assign({}, base, { attendance: att })));
+  const s = p.roster.find(x => x.id === d.cases.streak);
+  assert.equal(s['2026-10-18'], 1);
+  assert.deepEqual(s.exceptions, ['2026-10-18']);
+  assert.ok(!('exceptions' in p.roster.find(x => x.id !== d.cases.streak && x.role === '학생')));
+  const reasons = plain(S.buildAbsenceReasons(d.students, att, '2026-08-30'));
+  assert.ok(reasons.some(r => r.person === d.cases.streak && r.week === '2026-10-18' && r.exception === true));
 });

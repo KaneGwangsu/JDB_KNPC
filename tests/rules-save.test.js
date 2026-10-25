@@ -58,3 +58,15 @@ test('validateSunday', () => {
   assert.equal(R.validateSunday('2026-10-18', '2026-01-04', '2026-10-24'), null);
   assert.equal(R.validateSunday('2026-10-25', '2026-01-04', '2026-10-25'), null);
 });
+
+test('planSave: 예외인정 줄을 출석으로 두면 그대로, 결석으로 바꾸면 예외를 지운다', () => {
+  const old = { _row: 5, 날짜: D, 학생ID: 'S1', 이름: '가', 반: C, 구분: '학생', 상태: '출석', 사유: '병원', 예외: '예외', 저장시각: 'x' };
+  const base = { dateKey: D, classKey: C, roster: [mem('S1', '가')], existing: [old], savedAt: 's' };
+  assert.deepEqual(plain(R.planSave(Object.assign({ entries: [{ 학생ID: 'S1', 상태: '출석', 사유: '' }] }, base))).updates, []);
+  const p = plain(R.planSave(Object.assign({ entries: [{ 학생ID: 'S1', 상태: '결석', 사유: '병원' }] }, base)));
+  assert.deepEqual([p.updates[0].상태, p.updates[0].예외], ['결석', '']);
+});
+test('exceptionCount', () => {
+  const att = [{ 학생ID: 'S1', 날짜: '2026-09-06', 예외: '예외' }, { 학생ID: 'S1', 날짜: '2025-12-28', 예외: '예외' }, { 학생ID: 'S2', 날짜: '2026-09-06', 예외: '예외' }];
+  assert.equal(R.exceptionCount(att, 'S1', '2026-08-30'), 1);
+});
