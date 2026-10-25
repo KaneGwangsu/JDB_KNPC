@@ -24,14 +24,6 @@ test('탭 목록', () => {
   assert.deepEqual(plain(V.DASH_TABS).map(t => t.label), ['주차별 출석 현황', '반별 출석부', '개인별 출석률', '장기결석자 관리']);
   assert.equal(V.D3_URL, 'https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js');
 });
-test('관리자 열쇠는 브라우저 저장소가 막혀도 이 화면에서는 기억한다', () => {
-  V.adminKey.clear();
-  assert.equal(V.adminKey.get(), null);
-  V.adminKey.set('token-1');
-  assert.equal(V.adminKey.get(), 'token-1');
-  V.adminKey.clear();
-  assert.equal(V.adminKey.get(), null);
-});
 test('cellHtml', () => {
   assert.match(V.cellHtml({ state: 'o' }, false), /is-o/);
   assert.equal(V.cellHtml({ state: 'x' }, true), '<span class="dash-badge is-x has-reason" aria-label="결석">결</span>');

@@ -158,6 +158,18 @@ var sessionStore = {
   },
 };
 
+var ADMIN_TOKEN_KEY = 'admin.token';
+
+// 관리자 열쇠. 브라우저 저장소가 막혀 있어도 이 화면을 연 동안은 기억한다.
+var adminKey = (function () {
+  var memory = null;
+  return {
+    get: function () { return memory || sessionStore.get(ADMIN_TOKEN_KEY); },
+    set: function (token) { memory = token; sessionStore.set(ADMIN_TOKEN_KEY, token); },
+    clear: function () { memory = null; sessionStore.remove(ADMIN_TOKEN_KEY); },
+  };
+})();
+
 function startApp() {
   if (PAGE === 'attendance') {
     AttendanceView.start();
@@ -165,6 +177,10 @@ function startApp() {
   }
   if (PAGE === 'dashboard') {
     DashboardView.start();
+    return;
+  }
+  if (PAGE === 'admin') {
+    AdminView.start();
     return;
   }
   document.getElementById('app').innerHTML =

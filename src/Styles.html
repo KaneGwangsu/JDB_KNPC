@@ -215,6 +215,23 @@
     font: inherit;
   }
 
+  /* 관리자 화면 */
+  .admin-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 16px; }
+  .admin-tab[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .admin-select { margin-top: 0; }
+  .admin-gap { margin-top: 12px; }
+  .admin-h2 { margin: 28px 0 8px; font-size: 1.1rem; }
+  .admin-list { list-style: none; margin: 12px 0 0; padding: 0; }
+  .admin-item { padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .admin-name { overflow-wrap: anywhere; }
+  .admin-sub { color: var(--muted); font-size: 0.9rem; }
+  .admin-tag { display: inline-block; padding: 0 8px; border-radius: 8px; background: var(--bg); color: var(--muted); font-size: 0.85rem; font-weight: 700; }
+  .admin-tag-warn { background: var(--absent-soft); color: var(--absent); }
+  .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .admin-actions .btn { flex: 1 1 auto; padding: 0 12px; }
+  .admin-check { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 8px; }
+  .admin-check input { width: 22px; height: 22px; }
+
   /* 대시보드 (reference/dashboard_reference.html의 색과 모양) */
   body.dash-page {
     --dash-fg: #1f1f1d; --dash-muted: #6b6a65; --dash-bg: #ffffff; --dash-panel: #faf9f6; --dash-line: #e4e2db;

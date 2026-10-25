@@ -1,0 +1,437 @@
+<script>
+// 관리자 화면(?page=admin): 명단 / 예외인정 / 예외주차 / 명단 교체 (설계 문서 5.2)
+// 위쪽은 화면 상태를 다루는 순수 함수(테스트 대상), 아래 AdminView가 화면을 그리고 버튼을 받는다.
+
+var ADMIN_TABS = [
+  { id: 'roster', label: '명단' },
+  { id: 'exceptions', label: '예외인정' },
+  { id: 'excluded', label: '예외주차' },
+  { id: 'replace', label: '명단 교체' },
+];
+var ADMIN_TAB_KEY = 'admin.tab';
+var ADMIN_EXCEPTION_MAX = 2;
+var ADMIN_KINDS = ['학생', '담임교사', '행정교사'];
+var ADMIN_TEACHER = '담임교사';
+var ADMIN_GRADES = ['1학년', '2학년', '3학년'];
+
+function isReloginError(err) {
+  return !!err && err.message === '다시 로그인해 주세요';
+}
+
+// 입력한 이름의 앞뒤 공백을 지우고 안쪽 공백은 하나로 줄인다 (서버 cleanName_과 같은 규칙).
+function adminCleanName(text) {
+  return String(text || '').replace(/\s+/g, ' ').trim();
+}
+
+// 그 반의 지금 사람(뺀 사람 제외): 담임교사 → 장기결석 아닌 사람 이름순 → 장기결석
+function peopleOfClass(adminData, classKey) {
+  var list = adminData.people.filter(function (p) { return p.반 === classKey && !p.뺀주일; });
+  var rank = function (p) {
+    if (p.구분 === ADMIN_TEACHER) return 0;
+    return p.장기결석 ? 2 : 1;
+  };
+  return list.sort(function (a, b) {
+    return rank(a) - rank(b) || (a.이름 < b.이름 ? -1 : (a.이름 > b.이름 ? 1 : 0)) || (a.학생ID < b.학생ID ? -1 : 1);
+  });
+}
+
+// 명단에서 뺀 사람: 뺀 주일이 최근인 사람부터
+function removedPeople(adminData) {
+  return adminData.people.filter(function (p) { return !!p.뺀주일; }).sort(function (a, b) {
+    return a.뺀주일 < b.뺀주일 ? 1 : (a.뺀주일 > b.뺀주일 ? -1 : 0);
+  });
+}
+
+function moveConfirm(p, toClass, dateKey) {
+  return p.표시이름 + '을 ' + formatShortDate(dateKey) + ' 주일부터 ' + toClass + '(으)로 옮길까요?';
+}
+
+function exceptionConfirm(row) {
+  return row.표시이름 + ' ' + formatShortDate(row.날짜) + ' 결석을 출석으로 인정할까요? (인정 ' + (row.count + 1) + '/' + ADMIN_EXCEPTION_MAX + ')';
+}
+
+// data = getExceptionData 결과. classKey가 빈 값이면 모든 반.
+// done: 인정한 결석, todo: 결석(기본은 사유 있는 것만). 줄마다 count(그 사람 인정 수)와 canApprove.
+function exceptionRows(data, classKey, withEmpty) {
+  var withCount = function (item) {
+    var count = data.counts[item.학생ID] || 0;
+    return Object.assign({}, item, { count: count, canApprove: count < ADMIN_EXCEPTION_MAX });
+  };
+  var inClass = data.items.filter(function (i) { return !classKey || i.반 === classKey; });
+  return {
+    done: inClass.filter(function (i) { return i.예외; }).map(withCount),
+    todo: inClass.filter(function (i) { return !i.예외 && (withEmpty || !!i.사유); }).map(withCount),
+  };
+}
+
+// 입력칸이 있는 화면 안 대화상자. 확인이면 { 칸이름: 값 }, 취소면 null로 끝난다.
+// fieldsHtml 안의 [data-field] 요소 값을 모으고, required인 칸이 비었으면 보내지 않는다.
+function formDialog(message, fieldsHtml, okLabel) {
+  var box = document.getElementById('dialog');
+  box.onclick = null;
+  box.innerHTML = '<form class="dialog" role="dialog" aria-modal="true"><p>' + esc(message) + '</p>' + fieldsHtml +
+    '<div class="dialog-actions">' +
+    '<button type="button" class="btn" data-act="cancel">취소</button>' +
+    '<button type="submit" class="btn btn-primary">' + esc(okLabel) + '</button>' +
+    '</div></form>';
+  box.hidden = false;
+  var first = box.querySelector('[data-field]');
+  if (first) first.focus();
+  return new Promise(function (resolve) {
+    var done = function (value) {
+      box.hidden = true;
+      resolve(value);
+    };
+    box.querySelector('form').onsubmit = function (event) {
+      event.preventDefault();
+      var values = {};
+      var empty = null;
+      Array.prototype.forEach.call(box.querySelectorAll('[data-field]'), function (el) {
+        values[el.getAttribute('data-field')] = el.value;
+        if (!el.value.trim() && el.hasAttribute('required') && !empty) empty = el;
+      });
+      if (empty) { empty.focus(); return; }
+      done(values);
+    };
+    box.querySelector('[data-act="cancel"]').onclick = function () { done(null); };
+  });
+}
+
+function optionsHtml(list, selected) {
+  return list.map(function (item) {
+    return '<option value="' + esc(item.value) + '"' + (item.value === selected ? ' selected' : '') + '>' + esc(item.label) + '</option>';
+  }).join('');
+}
+
+// 학년도 안의 지난(또는 이번) 주일, 최근 것부터
+function sundayOptions(data) {
+  return data.sundays.slice().reverse().map(function (d) { return { value: d, label: formatSundayLabel(d) }; });
+}
+
+function sundayField(data) {
+  return '<select class="dialog-input" data-field="date" aria-label="적용 주일">' +
+    optionsHtml(sundayOptions(data), data.defaultSunday) + '</select>';
+}
+
+var AdminView = (function () {
+  var data = null;
+  var exc = null;
+  var tab = 'roster';
+  var classKey = '';
+  var excClass = '';
+  var withEmpty = false;
+  var bound = false;
+  var busy = false;
+
+  function app() { return document.getElementById('app'); }
+
+  function start() {
+    var savedTab = store.get(ADMIN_TAB_KEY);
+    if (ADMIN_TABS.some(function (t) { return t.id === savedTab; })) tab = savedTab;
+    if (!bound) {
+      bound = true;
+      app().addEventListener('click', onClick);
+      app().addEventListener('change', onChange);
+      app().addEventListener('submit', onSubmit);
+    }
+    if (!adminKey.get()) { renderLogin(''); return; }
+    reload();
+  }
+
+  function fail(err) {
+    if (isReloginError(err)) {
+      adminKey.clear();
+      data = null;
+      exc = null;
+      renderLogin('로그인이 끝났어요. 다시 비밀번호를 넣어 주세요.');
+      return;
+    }
+    showError(err.message);
+  }
+
+  function renderLogin(message) {
+    app().innerHTML = '<h1>관리자 화면</h1>' +
+      '<form class="admin-login" data-form="login">' +
+      '<p class="lead">관리자 비밀번호를 넣어 주세요</p>' +
+      (message ? '<p class="notice">' + esc(message) + '</p>' : '') +
+      '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="관리자 비밀번호">' +
+      '<button type="submit" class="btn btn-primary btn-block admin-gap">확인</button></form>' +
+      links();
+    var input = app().querySelector('input');
+    if (input) input.focus();
+  }
+
+  function links() {
+    return '<p class="link-row"><a class="link" href="' + esc(pageUrl('dashboard')) + '">대시보드로</a></p>' +
+      '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+  }
+
+  function login(form) {
+    var password = form.querySelector('input').value;
+    if (!password) return;
+    hideError();
+    callServer('adminLogin', password).then(function (result) {
+      adminKey.set(result.token);
+      reload();
+    }, function (err) { showError(err.message); });
+  }
+
+  function reload() {
+    var token = adminKey.get();
+    if (!token) { renderLogin(''); return Promise.resolve(); }
+    if (!data) app().innerHTML = '<h1>관리자 화면</h1><p class="loading">불러오는 중이에요</p>';
+    var jobs = [callServer('getAdminData', token)];
+    if (tab === 'exceptions') jobs.push(callServer('getExceptionData', token));
+    return Promise.all(jobs).then(function (results) {
+      data = results[0];
+      if (results[1]) exc = results[1];
+      if (classKey && !data.classes.some(function (c) { return c.반 === classKey; })) classKey = '';
+      if (!classKey && data.classes.length) classKey = data.classes[0].반;
+      render();
+    }, fail);
+  }
+
+  // 쓰기 하나: 서버 호출 → 완료 표시 → 다시 불러오기
+  function write(name, args) {
+    if (busy) return Promise.resolve();
+    busy = true;
+    hideError();
+    var token = adminKey.get();
+    return callServer.apply(null, [name, token].concat(args)).then(function () {
+      busy = false;
+      showSaved('바꿨어요');
+      return reload();
+    }, function (err) {
+      busy = false;
+      fail(err);
+    });
+  }
+
+  // ── 그리기 ──
+
+  function render() {
+    var html = '<h1>관리자 화면</h1>' +
+      '<div class="admin-tabs" role="tablist">' + ADMIN_TABS.map(function (t) {
+        return '<button type="button" class="btn admin-tab" role="tab" data-act="tab" data-id="' + t.id + '" aria-selected="' + (t.id === tab) + '">' + esc(t.label) + '</button>';
+      }).join('') + '</div>';
+    if (tab === 'roster') html += rosterHtml();
+    else if (tab === 'exceptions') html += exceptionsHtml();
+    else if (tab === 'excluded') html += excludedHtml();
+    else html += '<p class="empty">준비 중이에요</p>';
+    html += links();
+    app().innerHTML = html;
+  }
+
+  function classSelect(act, selected, allLabel) {
+    var items = (allLabel ? [{ value: '', label: allLabel }] : []).concat(data.classes.map(function (c) {
+      return { value: c.반, label: c.반 + (c.담당교사 ? ' · ' + c.담당교사 : '') };
+    }));
+    return '<select class="dialog-input admin-select" data-act="' + act + '" aria-label="반 고르기">' + optionsHtml(items, selected) + '</select>';
+  }
+
+  function rosterHtml() {
+    var people = peopleOfClass(data, classKey);
+    var removed = removedPeople(data);
+    var html = classSelect('pick-class', classKey) +
+      '<button type="button" class="btn btn-block admin-gap" data-act="add">+ 추가</button>';
+    html += people.length ? '<ul class="admin-list">' + people.map(function (p) {
+      return '<li class="admin-item"><div class="admin-name"><b>' + esc(p.표시이름) + '</b> <span class="admin-tag">' +
+        esc(p.구분 === ADMIN_TEACHER ? '담임' : p.구분) + '</span>' +
+        (p.장기결석 ? ' <span class="admin-tag admin-tag-warn">장기결석</span>' : '') + '</div>' +
+        '<div class="admin-actions">' +
+        '<button type="button" class="btn" data-act="move" data-id="' + esc(p.학생ID) + '">반 이동</button>' +
+        '<button type="button" class="btn" data-act="rename" data-id="' + esc(p.학생ID) + '">이름 고치기</button>' +
+        '<button type="button" class="btn" data-act="remove" data-id="' + esc(p.학생ID) + '">빼기</button>' +
+        '</div></li>';
+    }).join('') + '</ul>' : '<p class="empty">이 반에 사람이 없어요</p>';
+    html += '<h2 class="admin-h2">명단에서 뺀 사람</h2>';
+    html += removed.length ? '<ul class="admin-list">' + removed.map(function (p) {
+      return '<li class="admin-item"><div class="admin-name"><b>' + esc(p.표시이름) + '</b> <span class="admin-tag">' + esc(p.반) +
+        '</span><div class="admin-sub">' + esc(formatShortDate(p.뺀주일)) + ' 주일부터 뺌</div></div>' +
+        '<div class="admin-actions"><button type="button" class="btn" data-act="restore" data-id="' + esc(p.학생ID) + '">다시 넣기</button></div></li>';
+    }).join('') + '</ul>' : '<p class="empty">없어요</p>';
+    return html;
+  }
+
+  function exceptionLine(r, done) {
+    var button = done
+      ? '<button type="button" class="btn" data-act="cancel-exc" data-id="' + esc(r.학생ID) + '" data-date="' + esc(r.날짜) + '">취소</button>'
+      : '<button type="button" class="btn btn-primary" data-act="approve" data-id="' + esc(r.학생ID) + '" data-date="' + esc(r.날짜) + '"' +
+        (r.canApprove ? '' : ' disabled') + '>인정</button>';
+    return '<li class="admin-item"><div class="admin-name"><b>' + esc(r.표시이름) + '</b> <span class="admin-tag">' + esc(r.반) + '</span>' +
+      '<div class="admin-sub">' + esc(formatShortDate(r.날짜)) + (r.사유 ? ' · ' + esc(r.사유) : ' · 사유 없음') +
+      ' · 인정 ' + r.count + '/' + ADMIN_EXCEPTION_MAX + '</div></div>' +
+      '<div class="admin-actions">' + button + '</div></li>';
+  }
+
+  function exceptionsHtml() {
+    if (!exc) return '<p class="loading">불러오는 중이에요</p>';
+    var rows = exceptionRows(exc, excClass, withEmpty);
+    var html = classSelect('pick-exc-class', excClass, '모든 반') +
+      '<label class="admin-check"><input type="checkbox" data-act="toggle-empty"' + (withEmpty ? ' checked' : '') + '> 사유 없는 결석도 보기</label>';
+    html += '<h2 class="admin-h2">인정한 결석</h2>';
+    html += rows.done.length ? '<ul class="admin-list">' + rows.done.map(function (r) { return exceptionLine(r, true); }).join('') + '</ul>' : '<p class="empty">없어요</p>';
+    html += '<h2 class="admin-h2">결석</h2>';
+    html += rows.todo.length ? '<ul class="admin-list">' + rows.todo.map(function (r) { return exceptionLine(r, false); }).join('') + '</ul>' : '<p class="empty">없어요</p>';
+    return html;
+  }
+
+  // 앞으로 올 주일(미리 넣기)을 먼저, 그다음 지난 주일
+  function excludedDateOptions() {
+    var future = data.upcomingSundays.map(function (d) { return { value: d, label: formatSundayLabel(d) + ' · 앞으로' }; });
+    return future.concat(sundayOptions(data));
+  }
+
+  function excludedHtml() {
+    var list = data.excluded.slice().sort(function (a, b) { return a.날짜 < b.날짜 ? 1 : (a.날짜 > b.날짜 ? -1 : 0); });
+    var html = list.length ? '<ul class="admin-list">' + list.map(function (e) {
+      return '<li class="admin-item"><div class="admin-name"><b>' + esc(formatSundayLabel(e.날짜)) + '</b>' +
+        '<div class="admin-sub">' + esc(e.사유 || '사유 없음') + '</div></div>' +
+        '<div class="admin-actions"><button type="button" class="btn" data-act="del-excluded" data-date="' + esc(e.날짜) + '">지우기</button></div></li>';
+    }).join('') + '</ul>' : '<p class="empty">집계에서 뺀 주일이 없어요</p>';
+    html += '<h2 class="admin-h2">집계 제외 주 추가</h2>' +
+      '<form data-form="excluded">' +
+      '<select class="dialog-input" data-field="date" aria-label="주일">' + optionsHtml(excludedDateOptions(), data.defaultSunday) + '</select>' +
+      '<input class="dialog-input" type="text" maxlength="40" data-field="reason" placeholder="사유 (예: 수련회)" aria-label="사유">' +
+      '<button type="submit" class="btn btn-primary btn-block admin-gap">추가</button></form>';
+    return html;
+  }
+
+  // ── 버튼 ──
+
+  function findPerson(id) {
+    return data.people.find(function (p) { return p.학생ID === id; });
+  }
+
+  function onChange(event) {
+    var act = event.target.getAttribute('data-act');
+    if (act === 'pick-class') { classKey = event.target.value; render(); }
+    else if (act === 'pick-exc-class') { excClass = event.target.value; render(); }
+    else if (act === 'toggle-empty') { withEmpty = event.target.checked; render(); }
+  }
+
+  function onSubmit(event) {
+    var form = event.target;
+    var kind = form.getAttribute('data-form');
+    if (!kind) return;
+    event.preventDefault();
+    if (kind === 'login') login(form);
+    else if (kind === 'excluded') addExcluded(form);
+  }
+
+  function onClick(event) {
+    var el = event.target.closest ? event.target.closest('button[data-act]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    var id = el.getAttribute('data-id');
+    var date = el.getAttribute('data-date');
+    if (act === 'tab') switchTab(id);
+    else if (act === 'add') addPerson();
+    else if (act === 'move') movePerson(findPerson(id));
+    else if (act === 'rename') renamePerson(findPerson(id));
+    else if (act === 'remove') removePerson(findPerson(id));
+    else if (act === 'restore') restorePerson(findPerson(id));
+    else if (act === 'approve') setException(id, date, true);
+    else if (act === 'cancel-exc') setException(id, date, false);
+    else if (act === 'del-excluded') delExcluded(date);
+  }
+
+  function switchTab(id) {
+    tab = id;
+    store.set(ADMIN_TAB_KEY, id);
+    hideError();
+    if (id === 'exceptions') reload(); else render();
+  }
+
+  function addPerson() {
+    var cls = data.classes.find(function (c) { return c.반 === classKey; });
+    var needGrade = !!cls && cls.학년 === '';
+    var defaultKind = cls && cls.구분 === '행정교사' ? '행정교사' : '학생';
+    var fields = '<select class="dialog-input" data-field="kind" aria-label="구분">' +
+      optionsHtml(ADMIN_KINDS.map(function (k) { return { value: k, label: k }; }), defaultKind) + '</select>' +
+      '<input class="dialog-input" type="text" maxlength="20" data-field="name" required autocomplete="off" aria-label="이름" placeholder="이름">' +
+      (needGrade ? '<select class="dialog-input" data-field="grade" aria-label="학년"><option value="">학년 (학생만)</option>' +
+        optionsHtml(ADMIN_GRADES.map(function (g) { return { value: g, label: g }; }), '') + '</select>' : '') +
+      sundayField(data);
+    formDialog(classKey + '에 사람 추가', fields, '다음').then(function (v) {
+      if (!v) return;
+      var name = adminCleanName(v.name);
+      var text = name + ' (' + v.kind + ')을 ' + classKey + ' 명단에 넣을까요? (' + formatShortDate(v.date) + ' 주일부터)';
+      confirmDialog(text, '넣기', '취소').then(function (ok) {
+        if (ok) write('adminAddPerson', [{ 구분: v.kind, 이름: name, 학년: v.grade || '', 반: classKey }, v.date]);
+      });
+    });
+  }
+
+  function movePerson(p) {
+    if (!p) return;
+    var items = data.classes.filter(function (c) { return c.반 !== p.반; }).map(function (c) { return { value: c.반, label: c.반 }; });
+    var fields = '<select class="dialog-input" data-field="to" aria-label="옮길 반">' + optionsHtml(items, '') + '</select>' + sundayField(data);
+    formDialog(p.표시이름 + ' 반 이동', fields, '다음').then(function (v) {
+      if (!v) return;
+      confirmDialog(moveConfirm(p, v.to, v.date), '옮기기', '취소').then(function (ok) {
+        if (ok) write('adminMovePerson', [p.학생ID, v.to, v.date]);
+      });
+    });
+  }
+
+  function renamePerson(p) {
+    if (!p) return;
+    var field = '<input class="dialog-input" type="text" maxlength="20" data-field="name" required autocomplete="off" aria-label="새 이름" value="' + esc(p.이름) + '">';
+    formDialog(p.표시이름 + ' 이름 고치기', field, '다음').then(function (v) {
+      if (!v) return;
+      var name = adminCleanName(v.name);
+      if (name === p.이름) return;
+      confirmDialog(p.이름 + '의 이름을 ' + name + '(으)로 고칠까요?', '고치기', '취소').then(function (ok) {
+        if (ok) write('adminRenamePerson', [p.학생ID, name]);
+      });
+    });
+  }
+
+  function removePerson(p) {
+    if (!p) return;
+    formDialog(p.표시이름 + '을 명단에서 빼요', sundayField(data), '다음').then(function (v) {
+      if (!v) return;
+      confirmDialog(p.표시이름 + '을 ' + formatShortDate(v.date) + ' 주일부터 명단에서 뺄까요?', '빼기', '취소').then(function (ok) {
+        if (ok) write('adminRemovePerson', [p.학생ID, v.date]);
+      });
+    });
+  }
+
+  function restorePerson(p) {
+    if (!p) return;
+    formDialog(p.표시이름 + '을 다시 넣어요', sundayField(data), '다음').then(function (v) {
+      if (!v) return;
+      confirmDialog(p.표시이름 + '을 ' + formatShortDate(v.date) + ' 주일부터 ' + p.반 + ' 명단에 다시 넣을까요?', '넣기', '취소').then(function (ok) {
+        if (ok) write('adminRestorePerson', [p.학생ID, v.date]);
+      });
+    });
+  }
+
+  function setException(id, date, on) {
+    var rows = exceptionRows(exc, '', true);
+    var found = (on ? rows.todo : rows.done).find(function (r) { return r.학생ID === id && r.날짜 === date; });
+    if (!found) return;
+    var text = on ? exceptionConfirm(found) : found.표시이름 + ' ' + formatShortDate(found.날짜) + ' 결석 인정을 취소할까요?';
+    confirmDialog(text, on ? '인정' : '인정 취소', '닫기').then(function (ok) {
+      if (ok) write('setException', [id, date, on]);
+    });
+  }
+
+  function addExcluded(form) {
+    var date = form.querySelector('[data-field="date"]').value;
+    var reason = form.querySelector('[data-field="reason"]').value.trim();
+    confirmDialog(formatSundayLabel(date) + '을 집계 제외 주로 넣을까요?' + (reason ? ' (' + reason + ')' : ''), '넣기', '취소').then(function (ok) {
+      if (ok) write('addExcludedWeek', [date, reason]);
+    });
+  }
+
+  function delExcluded(date) {
+    confirmDialog(formatSundayLabel(date) + ' 집계 제외를 지울까요?', '지우기', '취소').then(function (ok) {
+      if (ok) write('removeExcludedWeek', [date]);
+    });
+  }
+
+  return { start: start };
+})();
+</script>

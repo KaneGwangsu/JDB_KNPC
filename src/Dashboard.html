@@ -3,7 +3,6 @@
 // 서버는 열 때 한 번만 부르고(getDashboardData), 숫자는 DashCalc.html의 dc* 함수로 계산한다.
 // 결석 사유는 관리자 열쇠가 있을 때만 getAbsenceReasons로 따로 받는다.
 
-var ADMIN_TOKEN_KEY = 'admin.token';
 var D3_URL = 'https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js';
 var DASH_TABS = [
   { id: 'trend', label: '주차별 출석 현황' },
@@ -22,16 +21,6 @@ var RATE_ROLES = [
 ];
 var ROLE_LABELS = { '학생': '학생', '담임교사': '담임', '행정교사': '행정교사' };
 var RELOGIN_MESSAGE = '다시 로그인해 주세요';
-
-// 관리자 열쇠. 브라우저 저장소가 막혀 있어도 이 화면을 연 동안은 기억한다.
-var adminKey = (function () {
-  var memory = null;
-  return {
-    get: function () { return memory || sessionStore.get(ADMIN_TOKEN_KEY); },
-    set: function (token) { memory = token; sessionStore.set(ADMIN_TOKEN_KEY, token); },
-    clear: function () { memory = null; sessionStore.remove(ADMIN_TOKEN_KEY); },
-  };
-})();
 
 function md(week) {
   return Number(week.slice(5, 7)) + '/' + Number(week.slice(8, 10));
