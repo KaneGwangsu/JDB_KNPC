@@ -353,6 +353,34 @@ test('getAdminData: 뺀 사람과 장기결석 표시', () => {
 
 ---
 
+### Task 5b: 담임 예외인정 버튼 (출석 입력 화면) — 2026-10-25 사용자 결정으로 추가
+
+**Files:**
+- Modify: `src/Rules.gs` (`planSave`, `rosterAt` 멤버에 `예외횟수`는 넣지 않음 — Api에서 채움), `src/Api.gs` (`getClassSheet`, `saveClassSheet`), `src/Attendance.html`, `src/Styles.html`
+- Test: `tests/rules-save.test.js`, `tests/api.test.js`, `tests/attendance-ui.test.js`
+
+**Interfaces:**
+- Consumes: Task 3 `exceptionCount`, `예외` 열; Task 1 `rosterAt` 멤버의 `예외: bool`
+- Produces:
+  - `EXCEPTION_MAX = 2` (Rules.gs). Admin.gs의 2회 제한도 이 상수를 쓰게 바꾼다.
+  - `planSave(p)` 변경: `p.exceptionCounts`(`{ 학생ID: 이번 학년도에서 이 날짜를 뺀 예외 수 }`, 없으면 `{}`)를 받는다. entry의 `예외 === true`이면: `상태`는 `'결석'`으로 와야 하고(화면은 결석+사유 줄에서만 켬) 사유가 비면 오류 `'예외인정은 사유가 있어야 해요 (<이름>)'`, `exceptionCounts[id] >= EXCEPTION_MAX`면 오류 `'<이름>은 이미 2번 인정했어요'`. 저장값은 `상태 '출석'`, `예외 '예외'`, `사유` = 보낸 사유. entry에 `예외`가 없거나 거짓이면 `예외 ''`(Task 3의 "출석으로 다시 저장하면 예외 유지" 규칙은 이 규칙으로 바뀐다). 결과에 `exceptionEvents: [{ 학생ID, 이름, 종류: '예외인정'|'예외취소' }]` — 기존 줄의 예외 여부와 새 예외 여부가 다를 때만.
+  - `saveClassSheet`: 잠금 안에서 `exceptionCounts`를 출석 탭에서 계산(학년도 시작주일 이후, 이 날짜 제외)해 넘기고, `plan.exceptionEvents`를 변경이력에 `{ 처리일시: savedAt, 학생ID, 이름, 종류, 이전: '', 이후: dateKey, 적용주일: dateKey, 처리자: '담임' }`로 붙인다.
+  - `getClassSheet` 멤버에 `예외횟수`(이번 학년도, 이 날짜 제외) 추가.
+  - 화면(Attendance.html) 순수 함수: `toggleException(member)` — `예외`면 `{ 상태: '결석', 예외: false }`(사유 유지), 아니고 `상태 === '결석'`이고 사유(공백 정리)가 있고 `예외횟수 < 2`면 `{ 예외: true }`(상태는 결석 그대로 두고 화면에서만 출석처럼 보임), 그 밖에는 그대로. `canException(member)` → bool. `exceptionLabel(member)` → `'예외인정 (<예외횟수>/2 사용)'` 또는 예외면 `'예외 취소'`. `toggleStatus`는 출석·결석 버튼을 누르면 `예외: false`로. 저장할 entry에 `예외: !!m.예외`. 미저장 판정(`dirty`)에 예외 포함.
+  - 표시: 예외인 줄은 `is-present` 모양 + 이름 옆 `예외` 태그(기존 memberTag 자리와 함께), 사유 칸은 그대로 보이고 고칠 수 있음. 출석 버튼은 눌린 모양(`on`)으로 보이되 누르면 보통 출석(예외 해제, 사유 지움).
+  - 화면 위 숫자 줄(`countStatuses`)은 예외를 출석으로 센다.
+
+- [ ] **Step 1: 실패하는 테스트 쓰기**
+  - `rules-save`: 예외 entry → 저장값(출석/예외/사유)과 `exceptionEvents` 예외인정; 사유 없으면 오류; `exceptionCounts` 2면 오류(아무것도 안 바뀜); 기존 예외 줄에 예외 없이 결석 entry → 예외 ''·결석·예외취소 이벤트; 기존 예외 줄에 예외 true entry → 업데이트 없음·이벤트 없음; 기존 예외 줄에 출석(예외 없음) entry → 보통 출석·예외취소 이벤트.
+  - `api`: 결석+사유 학생에 예외로 저장 → 출석 탭 그 줄 `상태 '출석'`, `예외 '예외'`, 변경이력 `예외인정`/처리자 `담임`; 다시 열면 멤버 `예외 true`; 같은 학생 다른 두 주 예외 뒤 세 번째 주 예외 저장 → `/이미 2번 인정했어요/` 오류, 출석 탭 그대로; `getClassSheet` 멤버 `예외횟수`가 이 날짜를 빼고 셈.
+  - `attendance-ui`: `toggleException` 전환과 막힘(사유 없음, 2회), `exceptionLabel` 문구, `countStatuses`가 예외를 출석으로, entry에 `예외`.
+- [ ] **Step 2: 실패 확인** — Run: `node --test tests/rules-save.test.js tests/api.test.js tests/attendance-ui.test.js` → FAIL.
+- [ ] **Step 3: 구현**
+- [ ] **Step 4: 통과 확인** — `npm test` PASS. 미리보기(`?reset=1`, 375px): 1학년 4반 10/18에서 결석+사유인 학생 [예외인정] → 출석 모양 + "예외" → 저장 → 대시보드 새로 고침 시 그 칸 출석.
+- [ ] **Step 5: 커밋** — `git commit -m "feat: 담임이 출석 화면에서 결석을 예외인정"`
+
+---
+
 ### Task 6: 관리자 화면 (명단·예외인정·예외주차)
 
 **Files:**
