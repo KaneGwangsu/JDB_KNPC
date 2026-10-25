@@ -3,7 +3,9 @@
 이 파일은 프로젝트 요구사항의 기준 문서다. 작업 전에 항상 참고하고, 결정이 바뀌면 이 파일부터 고친다.
 
 ## 진행 상태
-- 현재 단계: **대시보드 다시 만들기(reference 기준) 설계 승인, 구현 계획 전**. 1·2단계는 구현 완료(실제 배포 확인 중), 3단계 명단 관리는 계획 전.
+- 현재 단계: **대시보드 다시 만들기(reference 기준) 구현 완료 (실제 배포 확인 대기)**. 1·2단계는 구현 완료, 3단계 명단 관리는 계획 전.
+  - 대시보드 다시 만들기 계획: [docs/superpowers/plans/2026-10-25-dashboard-reference.md](docs/superpowers/plans/2026-10-25-dashboard-reference.md)
+  - 붙여 넣는 파일: `deploy/Code.gs`(합친 .gs) + HTML 6개(Index, Styles, App, Attendance, DashCalc, Dashboard). src를 고치면 `node dev/build-deploy.js`로 다시 만든다.
   - 대시보드 다시 만들기 설계: [docs/superpowers/specs/2026-10-25-dashboard-reference-design.md](docs/superpowers/specs/2026-10-25-dashboard-reference-design.md) (화면·데이터 기준은 `reference/` 폴더)
   - 2단계 계획: [docs/superpowers/plans/2026-10-24-phase2-dashboard.md](docs/superpowers/plans/2026-10-24-phase2-dashboard.md)
   - 작업 브랜치: `phase2-dashboard` (`phase1-attendance-input` 위에 이어짐, main에는 아직 안 합침)
