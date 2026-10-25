@@ -361,6 +361,56 @@ function nextPersonId(students, prefix) {
   return prefix + pad4_(max + 1);
 }
 
+// ── 명단 관리 (관리자) ─────────────────────────────────
+
+// 구분마다 학생ID 앞 글자
+var PERSON_PREFIX = { 학생: 'S', 담임교사: 'H', 행정교사: 'T' };
+
+// 관리자가 넣는 사람 검사. p = { cls(반 탭 줄), 구분, 이름, 학년 } → 오류 문구 배열 (날짜는 따로 검사)
+function validateAdminPerson(p) {
+  var errors = [];
+  if (!Object.prototype.hasOwnProperty.call(PERSON_PREFIX, p.구분)) errors.push('구분을 학생, 담임교사, 행정교사 중에서 골라 주세요');
+  var name = cleanName_(p.이름);
+  if (name.length < 1 || name.length > NAME_MAX) errors.push('이름을 1~20글자로 넣어 주세요');
+  if (p.구분 === '학생' && p.cls.학년 === '' && GRADES.indexOf(p.학년) < 0) errors.push('학년을 골라 주세요');
+  return errors;
+}
+
+// 넣는 사람의 학년: 학년별 반이면 반의 학년, 아니면 학생만 고른 학년 (담임교사·행정교사는 빈칸)
+function personGrade_(kind, cls, grade) {
+  if (cls.학년) return cls.학년;
+  return kind === '학생' ? grade : '';
+}
+
+// 반 이동 계획. p = { person(학생 탭 줄), target(옮겨 갈 반 탭 줄), classRows(반 탭 줄들), dateKey, stamp }
+// → { errors, student(고친 학생 줄), classUpdates(담당교사를 고친 반 줄들), history(변경이력 줄) }
+// 담임교사는 옮겨 간 반의 담당교사가 되고, 원래 반의 담당교사가 그 사람이면 비운다.
+function planMove(p) {
+  var from = p.person.반;
+  var to = p.target.반;
+  if (from === to) return { errors: ['이미 그 반이에요'], student: null, classUpdates: [], history: null };
+  var teacher = p.person.구분 === TEACHER_KIND;
+  var grade = teacher ? p.target.학년 : (p.target.학년 || p.person.학년);
+  var classUpdates = [];
+  if (teacher) {
+    p.classRows.forEach(function (c) {
+      var next = c.담당교사;
+      if (c.반 === to) next = p.person.이름;
+      else if (c.반 === from && c.담당교사 === p.person.이름) next = '';
+      if (next !== c.담당교사) classUpdates.push(Object.assign({}, c, { 담당교사: next }));
+    });
+  }
+  return {
+    errors: [],
+    student: Object.assign({}, p.person, { 반: to, 학년: grade }),
+    classUpdates: classUpdates,
+    history: {
+      처리일시: p.stamp, 학생ID: p.person.학생ID, 이름: p.person.이름, 종류: '반이동', 이전: from, 이후: to,
+      적용주일: p.dateKey, 처리자: '관리자',
+    },
+  };
+}
+
 // 화면이 보낸 반 명단 전체의 상태를 기존 기록과 비교해, 바뀐 줄만 새로 쓰기·고치기로 나눈다.
 // 미입력으로 보낸 학생은 결석으로 저장한다. 단, 그날 다른 반에 기록이 있는 학생을 미입력으로 보내면
 // 이 반 선생님이 손대지 않은 것이므로 그 기록을 그대로 둔다. 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.
