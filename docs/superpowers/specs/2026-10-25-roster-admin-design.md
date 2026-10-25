@@ -145,7 +145,7 @@
 - 열쇠가 틀리면 모두 "다시 로그인해 주세요".
 - 쓰기 함수는 모두 `withLock_` 안에서 하고, 잠금 밖에서 `clearDashCache_()`.
 - 같은 날 같은 일을 두 번 해도 줄이 두 번 생기지 않게 한다(예: 이미 빠진 사람 빼기 → "이미 명단에서 빠져 있어요").
-- 순수 규칙은 `Rules.gs`(`membershipAt`, `longAbsenceStreak`, `planSave`, 새 친구·이동 검사)에 두고 Node로 테스트한다. 관리자 함수는 새 파일 `Admin.gs`, 화면은 새 파일 `Admin.html`.
+- 순수 규칙은 `Rules.gs`(`membershipAt`, `longAbsenceStreak`, `planSave`, 새 친구·이동 검사)에 두고 Node로 테스트한다. 관리자 함수는 새 파일 `AdminApi.gs`(편집기에서 HTML Admin과 이름이 겹치지 않게 AdminApi로 바꿈), 화면은 새 파일 `Admin.html`.
 
 ## 8. 오류 처리
 
@@ -185,7 +185,7 @@
 
 ## 11. 배포
 
-- `deploy/Code.gs` 다시 만들기(`Admin.gs` 포함), HTML 7개(`Admin` 추가).
+- `deploy/Code.gs` 다시 만들기(`AdminApi.gs` 포함), HTML 7개(`Admin` 추가).
 - 코드를 붙여 넣은 뒤 시트 메뉴를 한 번 눌러 드라이브 권한 승인, **시트 처음 만들기**로 빠진 열 추가, 테스트 시트는 **테스트 데이터 만들기**.
 - 배포안내.md: 관리자 화면 주소, 명단 교체 순서, 권한 승인, 새 친구 추가 안내.
 

@@ -4,7 +4,7 @@
 
 **Goal:** 학생 상태를 없애고 장기결석을 4주 연속 결석으로 자동 판정하며, 예외인정(연 2회), 담임의 새 친구 추가, 관리자 화면(명단·예외인정·예외주차·엑셀 명단 교체)을 만든다.
 
-**Architecture:** 순수 규칙(소속, 장기결석, 저장 계획, 입력 검사)은 `Rules.gs`, 관리자 서버 함수는 새 `Admin.gs`, 관리자 화면은 새 `Admin.html`에 둔다. 대시보드는 기존 reference 모양 데이터에 `removed`, `exceptions`를 더해 `DashCalc.html`이 계산한다. 모든 쓰기는 `withLock_` 안, 대시보드 기억 무효화는 잠금 밖.
+**Architecture:** 순수 규칙(소속, 장기결석, 저장 계획, 입력 검사)은 `Rules.gs`, 관리자 서버 함수는 새 `AdminApi.gs`, 관리자 화면은 새 `Admin.html`에 둔다. 대시보드는 기존 reference 모양 데이터에 `removed`, `exceptions`를 더해 `DashCalc.html`이 계산한다. 모든 쓰기는 `withLock_` 안, 대시보드 기억 무효화는 잠금 밖.
 
 **Tech Stack:** Google Apps Script(V8), HtmlService, SheetJS 0.18.5(cdnjs), DriveApp(보관 복사), Node `node --test`
 
@@ -266,13 +266,13 @@ test('addNewFriend: 그 주부터 명단에 들어가고 이력이 남는다', (
 ### Task 5: 관리자 서버 함수 (명단·예외인정·예외주차)
 
 **Files:**
-- Create: `src/Admin.gs`
-- Modify: `src/Rules.gs` (새 `planMove`, `TABLES` 그대로), `tests/public-api.test.js`, `dev/build-preview.js`(`SERVER_FILES`에 `src/Admin.gs`를 `src/Api.gs` 다음에), `dev/build-deploy.js`(`ORDER`)
+- Create: `src/AdminApi.gs`
+- Modify: `src/Rules.gs` (새 `planMove`, `TABLES` 그대로), `tests/public-api.test.js`, `dev/build-preview.js`(`SERVER_FILES`에 `src/AdminApi.gs`를 `src/Api.gs` 다음에), `dev/build-deploy.js`(`ORDER`)
 - Test: `tests/admin-api.test.js`(새)
 
 **Interfaces:**
 - Consumes: Task 1~4의 규칙, `isAdminToken_`, `withLock_`, `readTable_`, `appendRows_`, `updateRows_`, `deleteRows_`, `replaceRows_`, `clearDashCache_`, `markLongAbsent`, `exceptionCount`, `buildAbsenceReasons`
-- Produces (Admin.gs):
+- Produces (AdminApi.gs):
   - `requireAdmin_(token)`
   - `getAdminData(token)` → `{ 학년도, 시작주일, 기준: {장기결석, 등반}, defaultSunday, sundays: [...], classes: sortedClasses_(), people: [{ 학생ID, 구분, 이름, 표시이름, 학년, 반, 뺀주일, 장기결석 }], excluded: [{ 날짜, 사유 }] }` — `장기결석`은 `markLongAbsent`(기준 = 다음 주일, 즉 최근 주일 포함)로.
   - `adminAddPerson(token, person, dateKey)` — `person = { 구분, 이름, 학년, 반 }`. 구분 학생/담임교사/행정교사, ID 접두어 S/H/T, 이름 검사(`NAME_MAX`), 반 존재, 학년별 반이면 학년 = 반 학년. 담임교사면 그 반 `담당교사`를 이 이름으로(반 탭 `updateRows_`). 이력 `등록`/처리자 `관리자`. → `{ 학생ID }`
@@ -286,7 +286,7 @@ test('addNewFriend: 그 주부터 명단에 들어가고 이력이 남는다', (
   - 모든 날짜 인자는 `validateSunday(dateKey, 시작주일, today)`로 검사하고 실패하면 `'학년도 안의 주일을 골라 주세요'`.
   - 쓰기 함수는 잠금 안, 끝나면 잠금 밖에서 `clearDashCache_()`.
 
-- [ ] **Step 1: 실패하는 테스트 쓰기** (`tests/admin-api.test.js`, `fresh()`는 `src/Admin.gs` 포함, 비밀번호 `pw1234`, `const T = ctx.adminLogin('pw1234').token`)
+- [ ] **Step 1: 실패하는 테스트 쓰기** (`tests/admin-api.test.js`, `fresh()`는 `src/AdminApi.gs` 포함, 비밀번호 `pw1234`, `const T = ctx.adminLogin('pw1234').token`)
 
 ```js
 test('관리자 함수는 열쇠 없이 막힌다', () => {
@@ -346,7 +346,7 @@ test('getAdminData: 뺀 사람과 장기결석 표시', () => {
 
 `tests/public-api.test.js`: `PUBLIC`에 Admin 함수 10개 추가.
 
-- [ ] **Step 2: 실패 확인** — Run: `node --test tests/admin-api.test.js tests/public-api.test.js` → FAIL (`ENOENT src/Admin.gs`).
+- [ ] **Step 2: 실패 확인** — Run: `node --test tests/admin-api.test.js tests/public-api.test.js` → FAIL (`ENOENT src/AdminApi.gs`).
 - [ ] **Step 3: 구현** — 위 Produces대로.
 - [ ] **Step 4: 통과 확인** — Run: `npm test` → PASS.
 - [ ] **Step 5: 커밋** — `git commit -m "feat: 관리자 서버 함수 - 명단, 예외인정, 예외주차"`
@@ -362,7 +362,7 @@ test('getAdminData: 뺀 사람과 장기결석 표시', () => {
 **Interfaces:**
 - Consumes: Task 3 `exceptionCount`, `예외` 열; Task 1 `rosterAt` 멤버의 `예외: bool`
 - Produces:
-  - `EXCEPTION_MAX = 2` (Rules.gs). Admin.gs의 2회 제한도 이 상수를 쓰게 바꾼다.
+  - `EXCEPTION_MAX = 2` (Rules.gs). AdminApi.gs의 2회 제한도 이 상수를 쓰게 바꾼다.
   - `planSave(p)` 변경: `p.exceptionCounts`(`{ 학생ID: 이번 학년도에서 이 날짜를 뺀 예외 수 }`, 없으면 `{}`)를 받는다. entry의 `예외 === true`이면: `상태`는 `'결석'`으로 와야 하고(화면은 결석+사유 줄에서만 켬) 사유가 비면 오류 `'예외인정은 사유가 있어야 해요 (<이름>)'`, `exceptionCounts[id] >= EXCEPTION_MAX`면 오류 `'<이름>은 이미 2번 인정했어요'`. 저장값은 `상태 '출석'`, `예외 '예외'`, `사유` = 보낸 사유. entry에 `예외`가 없거나 거짓이면 `예외 ''`(Task 3의 "출석으로 다시 저장하면 예외 유지" 규칙은 이 규칙으로 바뀐다). 결과에 `exceptionEvents: [{ 학생ID, 이름, 종류: '예외인정'|'예외취소' }]` — 기존 줄의 예외 여부와 새 예외 여부가 다를 때만.
   - `saveClassSheet`: 잠금 안에서 `exceptionCounts`를 출석 탭에서 계산(학년도 시작주일 이후, 이 날짜 제외)해 넘기고, `plan.exceptionEvents`를 변경이력에 `{ 처리일시: savedAt, 학생ID, 이름, 종류, 이전: '', 이후: dateKey, 적용주일: dateKey, 처리자: '담임' }`로 붙인다.
   - `getClassSheet` 멤버에 `예외횟수`(이번 학년도, 이 날짜 제외) 추가.
@@ -416,7 +416,7 @@ test('getAdminData: 뺀 사람과 장기결석 표시', () => {
 ### Task 7: 엑셀 명단 교체 (서버 + 화면)
 
 **Files:**
-- Modify: `src/Admin.gs` (`previewRoster`, `replaceRoster`), `src/Data.gs` (저장소 `copySpreadsheet(name)` 래퍼 `copySpreadsheet_`), `dev/fake-data.js` (`copySpreadsheet`: `opts.copyFails`면 throw, 아니면 `'https://example.test/archive/' + name` 반환하고 `backend.copies`에 이름 기록), `src/Admin.html`(명단 교체 탭, `rowsFromSheet`, `rowsFromPaste`), `tests/public-api.test.js`
+- Modify: `src/AdminApi.gs` (`previewRoster`, `replaceRoster`), `src/Data.gs` (저장소 `copySpreadsheet(name)` 래퍼 `copySpreadsheet_`), `dev/fake-data.js` (`copySpreadsheet`: `opts.copyFails`면 throw, 아니면 `'https://example.test/archive/' + name` 반환하고 `backend.copies`에 이름 기록), `src/Admin.html`(명단 교체 탭, `rowsFromSheet`, `rowsFromPaste`), `tests/public-api.test.js`
 - Test: `tests/admin-replace.test.js`(새), `tests/admin-ui.test.js`
 
 **Interfaces:**
@@ -531,7 +531,7 @@ test('rowsFromPaste: 열 이름 줄이 있어도 없어도', () => {
 
 - [ ] **Step 1:** Run: `node dev/build-deploy.js` → Expected: `deploy/Code.gs N줄`, `grep -c "function replaceRoster" deploy/Code.gs` → `1`.
 - [ ] **Step 2: 배포안내.md**
-  - 파일 표에 `Admin.gs`(스크립트, 파일별 붙여 넣기용)와 `Admin.html`(HTML) 추가 — 합친 방법은 Code + HTML 7개.
+  - 파일 표에 `AdminApi.gs`(스크립트, 파일별 붙여 넣기용)와 `Admin.html`(HTML) 추가 — 합친 방법은 Code + HTML 7개.
   - "3단계로 올릴 때" 절: 코드 다시 붙여 넣기 → `Admin` HTML 새로 만들기 → 시트 메뉴 **출석부 → 시트 처음 만들기**(드라이브 권한 승인 창 → 승인, 빠진 열 추가) → 테스트 시트면 **테스트 데이터 만들기** → 새 버전 배포.
   - 관리자 화면 주소 `…/exec?page=admin`, 할 수 있는 일 4가지, 명단 교체 순서(학년도·시작주일 → 엑셀 파일 → 미리 확인 → 교체, 보관 파일은 같은 폴더).
   - 담임 안내 문장: "새 친구가 오면 출석 화면 명단 아래 **+ 새 친구 추가**". "모두 출석으로"가 없어졌다는 안내.
