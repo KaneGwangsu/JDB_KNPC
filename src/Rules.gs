@@ -443,15 +443,20 @@ function planMove(p) {
   };
 }
 
+// 한 사람이 학년도 안에 예외인정을 받을 수 있는 최대 횟수.
+var EXCEPTION_MAX = 2;
+
 // 화면이 보낸 반 명단 전체의 상태를 기존 기록과 비교해, 바뀐 줄만 새로 쓰기·고치기로 나눈다.
 // 미입력으로 보낸 학생은 결석으로 저장한다. 단, 그날 다른 반에 기록이 있는 학생을 미입력으로 보내면
 // 이 반 선생님이 손대지 않은 것이므로 그 기록을 그대로 둔다. 잘못된 값이 하나라도 있으면 아무것도 바꾸지 않는다.
+// entry의 예외가 true이면 결석+사유를 출석(예외)으로 저장한다. p.exceptionCounts는 { 학생ID: 이 날짜를 뺀 올해 예외 수 }.
 function planSave(p) {
   var rosterById = {};
   p.roster.forEach(function (m) { rosterById[m.학생ID] = m; });
   var existingById = {};
   p.existing.forEach(function (a) { existingById[a.학생ID] = a; });
 
+  var exceptionCounts = p.exceptionCounts || {};
   var errors = [];
   var changes = [];
   p.entries.forEach(function (e) {
@@ -468,28 +473,36 @@ function planSave(p) {
       errors.push('사유는 ' + MAX_REASON + '자까지 쓸 수 있어요 (' + m.이름 + ')');
       return;
     }
-    changes.push({ member: m, status: status, reason: reason, unmarked: asked === '' });
+    var exception = e.예외 === true;
+    if (exception) {
+      if (asked !== '결석') { errors.push('예외인정은 결석에만 할 수 있어요 (' + m.이름 + ')'); return; }
+      if (reason === '') { errors.push('예외인정은 사유가 있어야 해요 (' + m.이름 + ')'); return; }
+      if ((exceptionCounts[e.학생ID] || 0) >= EXCEPTION_MAX) { errors.push((m.표시이름 || m.이름) + '은 이미 2번 인정했어요'); return; }
+      status = '출석';
+    }
+    changes.push({ member: m, status: status, reason: reason, unmarked: asked === '', exception: exception });
   });
-  if (errors.length) return { errors: errors, inserts: [], updates: [], saved: 0 };
+  if (errors.length) return { errors: errors, inserts: [], updates: [], saved: 0, exceptionEvents: [] };
 
-  var plan = { errors: [], inserts: [], updates: [], saved: 0 };
+  var plan = { errors: [], inserts: [], updates: [], saved: 0, exceptionEvents: [] };
   changes.forEach(function (c) {
     var old = existingById[c.member.학생ID];
     if (old && c.unmarked && old.반 !== p.classKey) return;
     plan.saved += 1;
+    var exception = c.exception ? '예외' : '';
+    var wasException = !!old && old.예외 === '예외';
+    if (wasException !== c.exception) {
+      plan.exceptionEvents.push({ 학생ID: c.member.학생ID, 이름: c.member.이름, 종류: c.exception ? '예외인정' : '예외취소' });
+    }
     if (old) {
-      // 예외인정 줄을 출석으로 두면 예외와 사유를 그대로 두고, 결석으로 바꾸면 예외를 지운다.
-      var keep = old.예외 === '예외' && c.status === '출석';
-      var reason = keep ? (old.사유 || '') : c.reason;
-      var exception = keep ? '예외' : '';
-      if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== reason || (old.예외 || '') !== exception) {
-        plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: reason, 예외: exception, 저장시각: p.savedAt }));
+      if (old.반 !== p.classKey || old.상태 !== c.status || (old.사유 || '') !== c.reason || (old.예외 || '') !== exception) {
+        plan.updates.push(Object.assign({}, old, { 반: p.classKey, 상태: c.status, 사유: c.reason, 예외: exception, 저장시각: p.savedAt }));
       }
       return;
     }
     plan.inserts.push({
       날짜: p.dateKey, 학생ID: c.member.학생ID, 이름: c.member.이름, 반: p.classKey,
-      구분: c.member.구분, 상태: c.status, 사유: c.reason, 예외: '', 저장시각: p.savedAt,
+      구분: c.member.구분, 상태: c.status, 사유: c.reason, 예외: exception, 저장시각: p.savedAt,
     });
   });
   return plan;

@@ -196,7 +196,7 @@ function setException(token, id, dateKey, on) {
     var person = students.find(function (s) { return s.학생ID === id; }) || { 학생ID: id, 이름: rec.이름 };
     if (on) {
       if (rec.상태 !== '결석' || rec.예외 === '예외') throw new Error('결석 기록만 인정할 수 있어요');
-      if (exceptionCount(attendance, id, readSettings_().시작주일) >= 2) {
+      if (exceptionCount(attendance, id, readSettings_().시작주일) >= EXCEPTION_MAX) {
         throw new Error((displayNameMap(students)[id] || person.이름) + '은 이미 2번 인정했어요');
       }
       updateRows_('출석', [Object.assign({}, rec, { 상태: '출석', 예외: '예외' })]);

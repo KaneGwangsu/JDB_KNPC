@@ -59,12 +59,34 @@ test('validateSunday', () => {
   assert.equal(R.validateSunday('2026-10-25', '2026-01-04', '2026-10-25'), null);
 });
 
-test('planSave: 예외인정 줄을 출석으로 두면 그대로, 결석으로 바꾸면 예외를 지운다', () => {
-  const old = { _row: 5, 날짜: D, 학생ID: 'S1', 이름: '가', 반: C, 구분: '학생', 상태: '출석', 사유: '병원', 예외: '예외', 저장시각: 'x' };
-  const base = { dateKey: D, classKey: C, roster: [mem('S1', '가')], existing: [old], savedAt: 's' };
-  assert.deepEqual(plain(R.planSave(Object.assign({ entries: [{ 학생ID: 'S1', 상태: '출석', 사유: '' }] }, base))).updates, []);
-  const p = plain(R.planSave(Object.assign({ entries: [{ 학생ID: 'S1', 상태: '결석', 사유: '병원' }] }, base)));
-  assert.deepEqual([p.updates[0].상태, p.updates[0].예외], ['결석', '']);
+const exOld = { _row: 5, 날짜: D, 학생ID: 'S1', 이름: '강현성', 반: C, 구분: '학생', 상태: '출석', 사유: '병원', 예외: '예외', 저장시각: 'x' };
+const exPlan = (entries, existing = [], exceptionCounts = {}) =>
+  plain(R.planSave({ dateKey: D, classKey: C, roster, existing, entries, exceptionCounts, savedAt: AT }));
+
+test('planSave: 예외 entry는 출석+예외+사유로 저장하고 예외인정 이벤트를 남긴다', () => {
+  const p = exPlan([{ 학생ID: 'S1', 상태: '결석', 사유: ' 병원 ', 예외: true }]);
+  assert.deepEqual(p.inserts.map(r => [r.상태, r.예외, r.사유]), [['출석', '예외', '병원']]);
+  assert.deepEqual(p.exceptionEvents, [{ 학생ID: 'S1', 이름: '강현성', 종류: '예외인정' }]);
+  const q = exPlan([{ 학생ID: 'S2', 상태: '결석', 사유: '감기', 예외: true }], [rec(6, 'S2', '박나원', '결석', '감기')]);
+  assert.deepEqual([q.updates[0].상태, q.updates[0].예외], ['출석', '예외']);
+});
+test('planSave: 예외는 사유가 있어야 하고 올해 2번까지, 오류면 아무것도 바뀌지 않는다', () => {
+  const noReason = exPlan([{ 학생ID: 'S1', 상태: '결석', 사유: ' ', 예외: true }]);
+  assert.deepEqual(noReason.errors, ['예외인정은 사유가 있어야 해요 (강현성)']);
+  const full = exPlan([{ 학생ID: 'S3', 상태: '출석', 사유: '' }, { 학생ID: 'S1', 상태: '결석', 사유: '병원', 예외: true }], [], { S1: 2 });
+  assert.deepEqual(full.errors, ['강현성은 이미 2번 인정했어요']);
+  assert.deepEqual([full.inserts, full.updates, full.saved], [[], [], 0]);
+  assert.equal(exPlan([{ 학생ID: 'S1', 상태: '결석', 사유: '병원', 예외: true }], [], { S1: 1 }).errors.length, 0);
+});
+test('planSave: 기존 예외 줄은 entry의 예외 여부를 따른다', () => {
+  const same = exPlan([{ 학생ID: 'S1', 상태: '결석', 사유: '병원', 예외: true }], [exOld], { S1: 1 });
+  assert.deepEqual([same.updates, same.exceptionEvents], [[], []]);
+  const toAbsent = exPlan([{ 학생ID: 'S1', 상태: '결석', 사유: '병원' }], [exOld]);
+  assert.deepEqual([toAbsent.updates[0].상태, toAbsent.updates[0].예외], ['결석', '']);
+  assert.deepEqual(toAbsent.exceptionEvents, [{ 학생ID: 'S1', 이름: '강현성', 종류: '예외취소' }]);
+  const toPresent = exPlan([{ 학생ID: 'S1', 상태: '출석', 사유: '' }], [exOld]);
+  assert.deepEqual([toPresent.updates[0].상태, toPresent.updates[0].예외, toPresent.updates[0].사유], ['출석', '', '']);
+  assert.deepEqual(toPresent.exceptionEvents.map(e => e.종류), ['예외취소']);
 });
 test('exceptionCount', () => {
   const att = [{ 학생ID: 'S1', 날짜: '2026-09-06', 예외: '예외' }, { 학생ID: 'S1', 날짜: '2025-12-28', 예외: '예외' }, { 학생ID: 'S2', 날짜: '2026-09-06', 예외: '예외' }];

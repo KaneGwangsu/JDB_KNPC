@@ -4,6 +4,7 @@
 
 var LAST_CLASS_KEY = 'attendance.lastClass';
 var GRADE_GROUPS = ['1학년', '2학년', '3학년'];
+var EXCEPTION_MAX = 2;
 var REFRESH_AFTER_MS = 3 * 60 * 60 * 1000;
 
 // 휴대폰은 지난주에 열어 둔 탭을 새로고침 없이 다시 보여 준다. 오래 가려져 있다 돌아오면 날짜부터 새로 받는다.
@@ -27,10 +28,12 @@ function pickStartClass(saved, classes) {
   return classes.some(function (c) { return c.반 === saved; }) ? saved : null;
 }
 
-// 눌린 버튼을 다시 누르면 미입력으로 돌아간다. 출석이면 사유를 지운다.
+// 눌린 버튼을 다시 누르면 미입력으로 돌아간다. 출석이면 사유를 지운다. 예외인정은 어느 버튼이든 눌러서 푼다.
 function toggleStatus(member, status) {
-  var next = Object.assign({}, member);
-  if (member.상태 === status) {
+  var next = Object.assign({}, member, { 예외: false });
+  if (member.예외 && status === '결석') {
+    next.상태 = '결석';
+  } else if (member.상태 === status) {
     next.상태 = '';
     next.사유 = '';
   } else {
@@ -40,15 +43,32 @@ function toggleStatus(member, status) {
   return next;
 }
 
+// 예외인정한 줄은 상태가 결석이어도 출석으로 센다.
 function countStatuses(members) {
   var counts = { 출석: 0, 결석: 0, 미입력: 0 };
-  members.forEach(function (m) { counts[m.상태 || '미입력'] += 1; });
+  members.forEach(function (m) { counts[m.예외 ? '출석' : (m.상태 || '미입력')] += 1; });
   return counts;
 }
 
 function memberTag(m) {
   if (m.구분 === '담임교사') return '담임';
+  if (m.예외) return '예외';
   return m.장기결석 ? '장기결석' : '';
+}
+
+// 담임이 결석 하나를 예외인정(출석으로 셈)할 수 있는 때: 결석이고 사유가 있고 올해 2번을 다 쓰지 않았을 때. 이미 예외면 취소할 수 있다.
+function canException(m) {
+  if (m.예외) return true;
+  return m.상태 === '결석' && trimReason_(m) !== '' && (m.예외횟수 || 0) < EXCEPTION_MAX;
+}
+
+function toggleException(m) {
+  if (m.예외) return Object.assign({}, m, { 상태: '결석', 예외: false });
+  return canException(m) ? Object.assign({}, m, { 예외: true }) : m;
+}
+
+function exceptionLabel(m) {
+  return m.예외 ? '예외 취소' : '예외인정 (' + (m.예외횟수 || 0) + '/' + EXCEPTION_MAX + ' 사용)';
 }
 
 function pendingCount(members) {
@@ -65,12 +85,12 @@ function isDirty(members, snapshot) {
   snapshot.forEach(function (m) { before[m.학생ID] = m; });
   return members.some(function (m) {
     var old = before[m.학생ID];
-    return !old || old.상태 !== m.상태 || trimReason_(old) !== trimReason_(m);
+    return !old || old.상태 !== m.상태 || trimReason_(old) !== trimReason_(m) || !!old.예외 !== !!m.예외;
   });
 }
 
 function toEntries(members) {
-  return members.map(function (m) { return { 학생ID: m.학생ID, 상태: m.상태, 사유: trimReason_(m) }; });
+  return members.map(function (m) { return { 학생ID: m.학생ID, 상태: m.상태, 사유: trimReason_(m), 예외: !!m.예외 }; });
 }
 
 function savedMessage(classKey, dateKey, saved) {
@@ -91,7 +111,7 @@ function mergeMembers(fresh, current) {
   current.forEach(function (m) { byId[m.학생ID] = m; });
   return fresh.map(function (m) {
     var old = byId[m.학생ID];
-    return old ? Object.assign({}, m, { 상태: old.상태, 사유: old.사유 }) : m;
+    return old ? Object.assign({}, m, { 상태: old.상태, 사유: old.사유, 예외: old.예외 }) : m;
   });
 }
 
@@ -189,19 +209,21 @@ var AttendanceView = (function () {
   }
 
   function studentHtml(m) {
-    var stateClass = m.상태 === '출석' ? ' is-present' : (m.상태 === '결석' ? ' is-absent' : '');
+    var stateClass = m.상태 === '출석' || m.예외 ? ' is-present' : (m.상태 === '결석' ? ' is-absent' : '');
     var toggle = function (status, kind) {
-      var on = m.상태 === status;
+      var on = m.예외 ? status === '출석' : m.상태 === status;
       return '<button type="button" class="btn toggle ' + kind + (on ? ' on' : '') + '" data-act="' + status + '" aria-pressed="' + on + '">' + status + '</button>';
     };
     var tag = memberTag(m);
     return '<li class="student' + stateClass + '" data-id="' + esc(m.학생ID) + '">' +
       '<div class="student-row"><div class="student-name">' + esc(m.표시이름) +
-      (tag ? '<span class="student-tag' + (tag === '담임' ? ' tag-teacher' : '') + '">' + (tag === '담임' ? tag : '(' + tag + ')') + '</span>' : '') + '</div>' +
+      (tag ? '<span class="student-tag' + (tag === '담임' || tag === '예외' ? ' tag-teacher' : '') + '">' + (tag === '담임' || tag === '예외' ? tag : '(' + tag + ')') + '</span>' : '') + '</div>' +
       toggle('출석', 'present') + toggle('결석', 'absent') + '</div>' +
       (m.상태 === '결석'
         ? '<input class="reason" type="text" maxlength="100" placeholder="사유(선택)" data-act="reason" value="' + esc(m.사유) +
-          '" aria-label="' + esc(m.표시이름) + ' 결석 사유">'
+          '" aria-label="' + esc(m.표시이름) + ' 결석 사유">' +
+          '<button type="button" class="btn btn-exception" data-act="exception"' +
+          (m.예외 || trimReason_(m) !== '' ? '' : ' hidden') + (canException(m) ? '' : ' disabled') + '>' + esc(exceptionLabel(m)) + '</button>'
         : '') +
       '</li>';
   }
@@ -358,7 +380,10 @@ var AttendanceView = (function () {
     else if (act === 'next') leave(function () { openSheet(classKey, info.sundays[at + 1]); });
     else if (act === 'save') save();
     else if (act === 'new-friend') addFriend();
-    else if (act === '출석' || act === '결석') {
+    else if (act === 'exception') {
+      updateMember(target.closest('li').getAttribute('data-id'), toggleException);
+      renderSheet();
+    } else if (act === '출석' || act === '결석') {
       var id = target.closest('li').getAttribute('data-id');
       updateMember(id, function (m) { return toggleStatus(m, act); });
       renderSheet();
@@ -377,6 +402,13 @@ var AttendanceView = (function () {
     var id = event.target.closest('li').getAttribute('data-id');
     var value = event.target.value;
     updateMember(id, function (m) { return Object.assign({}, m, { 사유: value }); });
+    // 다시 그리지 않고 예외인정 버튼만 사유 유무에 맞춰 보이거나 숨긴다.
+    var member = members.find(function (m) { return m.학생ID === id; });
+    var btn = event.target.closest('li').querySelector('[data-act="exception"]');
+    if (member && btn) {
+      btn.hidden = !member.예외 && trimReason_(member) === '';
+      btn.disabled = !canException(member);
+    }
   }
 
   function bind() {

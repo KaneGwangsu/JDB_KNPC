@@ -18,11 +18,41 @@ test('pickStartClass: 기억해 둔 반이 없어졌으면 반 선택으로', ()
 });
 test('toggleStatus', () => {
   assert.deepEqual(plain(V.toggleStatus(m('S1', '결석', '감기'), '결석')).상태, '');
-  assert.deepEqual(plain(V.toggleStatus(m('S1', '결석', '감기'), '출석')), m('S1', '출석', ''));
+  assert.deepEqual(plain(V.toggleStatus(m('S1', '결석', '감기'), '출석')), Object.assign(m('S1', '출석', ''), { 예외: false }));
   assert.equal(V.toggleStatus(m('S1', '', ''), '결석').상태, '결석');
 });
 test('모두 출석으로 기능은 없다', () => {
   assert.equal(typeof V.markAllPresent, 'undefined');
+});
+const ex = (상태, 사유, 예외, 횟수) => Object.assign(m('S1', 상태, 사유), { 예외, 예외횟수: 횟수 });
+test('toggleException과 canException', () => {
+  assert.equal(V.toggleException(ex('결석', '병원', false, 0)).예외, true);
+  assert.equal(V.toggleException(ex('결석', '병원', false, 0)).상태, '결석');
+  assert.deepEqual(plain(V.toggleException(ex('결석', '병원', true, 1))), plain(ex('결석', '병원', false, 1)));
+  assert.equal(V.canException(ex('결석', ' ', false, 0)), false);
+  assert.equal(V.canException(ex('결석', '병원', false, 2)), false);
+  assert.equal(V.canException(ex('결석', '병원', false, 1)), true);
+  assert.equal(V.canException(ex('출석', '', false, 0)), false);
+  assert.equal(V.canException(ex('결석', '병원', true, 2)), true);
+  assert.deepEqual(plain(V.toggleException(ex('결석', '병원', false, 2))), plain(ex('결석', '병원', false, 2)));
+  assert.deepEqual(plain(V.toggleException(ex('결석', '', false, 0))), plain(ex('결석', '', false, 0)));
+});
+test('exceptionLabel', () => {
+  assert.equal(V.exceptionLabel(ex('결석', '병원', false, 1)), '예외인정 (1/2 사용)');
+  assert.equal(V.exceptionLabel(ex('결석', '병원', true, 1)), '예외 취소');
+});
+test('예외 줄은 출석으로 세고, 출석·결석 버튼은 예외를 푼다', () => {
+  assert.deepEqual(plain(V.countStatuses([ex('결석', '병원', true, 0), m('S2', '결석')])), { 출석: 1, 결석: 1, 미입력: 0 });
+  assert.equal(V.toggleStatus(ex('결석', '병원', true, 0), '출석').예외, false);
+  assert.equal(V.toggleStatus(ex('결석', '병원', true, 0), '출석').상태, '출석');
+  const abs = plain(V.toggleStatus(ex('결석', '병원', true, 0), '결석'));
+  assert.deepEqual([abs.상태, abs.사유, abs.예외], ['결석', '병원', false]);
+});
+test('예외 여부는 저장 항목과 미저장 판정에 들어간다', () => {
+  const list = [ex('결석', '병원', true, 0)];
+  assert.deepEqual(plain(V.toEntries(list)), [{ 학생ID: 'S1', 상태: '결석', 사유: '병원', 예외: true }]);
+  assert.equal(V.isDirty(list, [ex('결석', '병원', false, 0)]), true);
+  assert.equal(V.isDirty(list, [ex('결석', '병원', true, 0)]), false);
 });
 test('countStatuses와 pendingCount', () => {
   const list = [m('S1', '출석'), m('S2', '결석'), m('S3', ''), m('S4', '', '', true)];
@@ -33,7 +63,7 @@ test('isDirty와 toEntries', () => {
   const snap = [m('S1', '출석'), m('S2', '결석', '감기')];
   assert.equal(V.isDirty([m('S1', '출석'), m('S2', '결석', ' 감기 ')], snap), false);
   assert.equal(V.isDirty([m('S1', ''), m('S2', '결석', '감기')], snap), true);
-  assert.deepEqual(plain(V.toEntries(snap)), [{ 학생ID: 'S1', 상태: '출석', 사유: '' }, { 학생ID: 'S2', 상태: '결석', 사유: '감기' }]);
+  assert.deepEqual(plain(V.toEntries(snap)), [{ 학생ID: 'S1', 상태: '출석', 사유: '', 예외: false }, { 학생ID: 'S2', 상태: '결석', 사유: '감기', 예외: false }]);
 });
 test('shouldRefresh: 3시간 넘게 가려져 있었고 저장 안 한 내용이 없을 때만 새로 불러온다', () => {
   const t = Date.UTC(2026, 9, 18, 3, 0);

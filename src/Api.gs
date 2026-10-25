@@ -51,6 +51,11 @@ function getClassSheet(classKey, dateKey) {
   var data = rosterData_();
   var members = markLongAbsent(rosterAt(data, classKey, dateKey), data.attendance, excludedMap_(excludedRows),
     settings.시작주일, dateKey, settings.장기결석기준);
+  // 예외인정한 줄은 화면에서 '결석+사유+예외'로 다루므로 상태를 결석으로 내려보낸다. 예외횟수는 이 날짜를 뺀 올해 횟수.
+  var counts = exceptionCounts_(data.attendance, settings.시작주일, dateKey);
+  members = members.map(function (m) {
+    return Object.assign({}, m, { 상태: m.예외 ? '결석' : m.상태, 예외횟수: counts[m.학생ID] || 0 });
+  });
   return {
     반: cls.반,
     담당교사: cls.담당교사,
@@ -58,6 +63,15 @@ function getClassSheet(classKey, dateKey) {
     excluded: excluded ? excluded.사유 : null,
     members: addDisplayNames(members),
   };
+}
+
+// { 학생ID: 학년도 시작 주일부터 올해 예외인정 수 }. skipDate의 기록은 뺀다 (그 날짜는 지금 고치는 중이므로).
+function exceptionCounts_(attendance, startSunday, skipDate) {
+  var counts = {};
+  attendance.forEach(function (a) {
+    if (a.예외 === '예외' && a.날짜 >= startSunday && a.날짜 !== skipDate) counts[a.학생ID] = (counts[a.학생ID] || 0) + 1;
+  });
+  return counts;
 }
 
 // 잠금 안에서 표를 새로 읽어, 두 휴대폰이 같은 반을 저장해도 한 학생의 한 주일은 한 줄로 남게 한다.
@@ -70,7 +84,8 @@ function saveClassSheet(classKey, dateKey, entries) {
     var plan = planSave({
       dateKey: dateKey,
       classKey: classKey,
-      roster: rosterAt(data, classKey, dateKey),
+      roster: addDisplayNames(rosterAt(data, classKey, dateKey)),
+      exceptionCounts: exceptionCounts_(data.attendance, readSettings_().시작주일, dateKey),
       existing: data.attendance.filter(function (a) { return a.날짜 === dateKey; }),
       entries: entries || [],
       savedAt: savedAt,
@@ -78,6 +93,11 @@ function saveClassSheet(classKey, dateKey, entries) {
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
     if (plan.updates.length) updateRows_('출석', plan.updates);
     if (plan.inserts.length) appendRows_('출석', plan.inserts);
+    if (plan.exceptionEvents.length) {
+      appendRows_('변경이력', plan.exceptionEvents.map(function (ev) {
+        return { 처리일시: savedAt, 학생ID: ev.학생ID, 이름: ev.이름, 종류: ev.종류, 이전: '', 이후: dateKey, 적용주일: dateKey, 처리자: '담임' };
+      }));
+    }
     return { saved: plan.saved, savedAt: savedAt };
   });
   clearDashCache_();

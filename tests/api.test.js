@@ -65,6 +65,35 @@ test('saveClassSheet: 두 번 저장해도 줄이 늘지 않는다', () => {
   assert.equal(rows.length, entries.length);
   assert.equal(rows.find(r => r.학생ID === entries[0].학생ID).상태, '결석');
 });
+test('담임 예외인정: 저장하면 출석(예외)으로 남고 이력이 쌓이며 다시 열면 보인다', () => {
+  const ctx = fresh();
+  const C = d.cases.emptyClass;
+  const ms = plain(ctx.getClassSheet(C, W8)).members;
+  const id = ms[0].학생ID;
+  const entries = ms.map((m, i) => ({ 학생ID: m.학생ID, 상태: i === 0 ? '결석' : '출석', 사유: i === 0 ? '병원' : '', 예외: i === 0 }));
+  ctx.saveClassSheet(C, W8, entries);
+  const row = rowsOf(ctx, C, W8).find(r => r.학생ID === id);
+  assert.deepEqual([row.상태, row.예외, row.사유], ['출석', '예외', '병원']);
+  const h = ctx.readTable_('변경이력').filter(e => e.학생ID === id && e.종류 === '예외인정');
+  assert.deepEqual(plain(h).map(e => [e.이후, e.적용주일, e.처리자]), [[W8, W8, '담임']]);
+  const again = plain(ctx.getClassSheet(C, W8)).members[0];
+  assert.deepEqual([again.예외, again.상태, again.사유, again.예외횟수], [true, '결석', '병원', 0]);
+  ctx.saveClassSheet(C, W8, entries);
+  assert.equal(ctx.readTable_('변경이력').filter(e => e.학생ID === id && e.종류 === '예외인정').length, 1);
+});
+test('담임 예외인정: 올해 두 번 인정한 사람은 세 번째가 막히고 예외횟수는 이 날짜를 뺀다', () => {
+  const ctx = fresh();
+  const C = d.cases.emptyClass;
+  const id = plain(ctx.getClassSheet(C, W8)).members[0].학생ID;
+  const only = (date, ex) => ctx.saveClassSheet(C, date, [{ 학생ID: id, 상태: '결석', 사유: '병원', 예외: ex }]);
+  only('2026-09-06', true);
+  only('2026-09-13', true);
+  const before = ctx.readTable_('출석').length;
+  assert.throws(() => only(W8, true), /이미 2번 인정했어요/);
+  assert.equal(ctx.readTable_('출석').length, before);
+  const mine = date => plain(ctx.getClassSheet(C, date)).members.find(m => m.학생ID === id).예외횟수;
+  assert.deepEqual([mine(W8), mine('2026-09-13')], [2, 1]);
+});
 test('saveClassSheet: 잘못된 값과 잠금 대기 초과', () => {
   const ctx = fresh();
   const before = ctx.readTable_('출석').length;
