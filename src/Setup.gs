@@ -15,6 +15,7 @@ function importRoster_(rows) {
     replaceRows_('학생', built.students);
     replaceRows_('변경이력', built.history);
     replaceRows_('출석', []);
+    clearDashCache_();
     return { errors: [], students: built.students.length, classes: built.classes.length };
   });
 }
@@ -29,6 +30,7 @@ function loadTestData_() {
     replaceRows_('변경이력', d.history);
     replaceRows_('출석', d.attendance);
     replaceRows_('집계제외주', d.excluded);
+    clearDashCache_();
     return { students: d.students.length, attendance: d.attendance.length };
   });
 }

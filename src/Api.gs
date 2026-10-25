@@ -73,11 +73,38 @@ function saveClassSheet(classKey, dateKey, entries) {
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
     if (plan.updates.length) updateRows_('출석', plan.updates);
     if (plan.inserts.length) appendRows_('출석', plan.inserts);
+    clearDashCache_();
     return { saved: plan.saved, savedAt: savedAt };
   });
 }
 
-// ── 대시보드 ─────────────────────────────────────────
+// ── 대시보드 (reference 모양) ────────────────────────
+// 올해 데이터를 한 번에 보내고 계산은 화면(DashCalc.html)에서 한다. 결석 사유는 넣지 않는다.
+
+function getDashboardData() {
+  var cached = readDashCache_();
+  if (cached) return cached;
+  var data = buildDashboardData({
+    settings: readSettings_(),
+    endSunday: defaultSunday(todayKey_()),
+    stamp: nowStamp_(),
+    classes: readTable_('반'),
+    students: readTable_('학생'),
+    history: readTable_('변경이력'),
+    attendance: readTable_('출석'),
+    excluded: excludedWeeks_(),
+  });
+  writeDashCache_(JSON.stringify(data));
+  return data;
+}
+
+// 결석 사유는 관리자 열쇠를 서버에서 확인한 뒤에만 보낸다.
+function getAbsenceReasons(token) {
+  if (!isAdminToken_(token)) throw new Error('다시 로그인해 주세요');
+  return buildAbsenceReasons(readTable_('학생'), readTable_('출석'), readSettings_().시작주일);
+}
+
+// ── 대시보드 (옛 화면) ───────────────────────────────
 // 계산은 Stats.gs에서 하고 결과만 보낸다. 결석 사유는 getDashboard에 절대 넣지 않는다.
 
 var ZERO_COUNTS = { 출석: 0, 결석: 0, 미입력: 0 };

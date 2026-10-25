@@ -26,6 +26,38 @@ function cachePut_(key, value, seconds) { return backend_().cachePut(key, value,
 function cacheRemove_(key) { return backend_().cacheRemove(key); }
 function newToken_() { return backend_().newToken(); }
 
+// ── 대시보드 서버 기억 ───────────────────────────────
+// getDashboardData 결과를 5분 기억한다. 한 칸에 100KB까지라 9만 자씩 나눠 넣고 조각 수를 따로 둔다.
+// 조각 수를 마지막에 쓰고 처음에 읽으므로, 지울 때는 조각 수만 지우면 된다.
+
+var DASH_CACHE_KEY = 'dash.v1';
+var DASH_CACHE_SECONDS = 300;
+var DASH_CHUNK = 90000;
+var DASH_MAX_CHUNKS = 9;
+
+function readDashCache_() {
+  var n = Number(cacheGet_(DASH_CACHE_KEY + '.n'));
+  if (!n) return null;
+  var text = '';
+  for (var i = 0; i < n; i++) {
+    var part = cacheGet_(DASH_CACHE_KEY + '.' + i);
+    if (part === null || part === undefined) return null;
+    text += part;
+  }
+  try { return JSON.parse(text); } catch (e) { return null; }
+}
+
+function writeDashCache_(json) {
+  var n = Math.ceil(json.length / DASH_CHUNK);
+  if (n > DASH_MAX_CHUNKS) return;
+  for (var i = 0; i < n; i++) cachePut_(DASH_CACHE_KEY + '.' + i, json.slice(i * DASH_CHUNK, (i + 1) * DASH_CHUNK), DASH_CACHE_SECONDS);
+  cachePut_(DASH_CACHE_KEY + '.n', String(n), DASH_CACHE_SECONDS);
+}
+
+function clearDashCache_() {
+  cacheRemove_(DASH_CACHE_KEY + '.n');
+}
+
 function readSettings_() {
   var values = {};
   readTable_('설정').forEach(function (r) { values[r.항목] = r.값; });
