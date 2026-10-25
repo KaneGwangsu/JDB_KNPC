@@ -1,4 +1,4 @@
-// .gs 파일 9개를 한 파일(deploy/Code.gs)로 합친다. Apps Script에 붙여 넣는 파일 수를 줄이기 위한 것.
+// .gs 파일 8개를 한 파일(deploy/Code.gs)로 합친다. Apps Script에 붙여 넣는 파일 수를 줄이기 위한 것.
 // 실행: node dev/build-deploy.js   (src를 고친 뒤에는 다시 실행해서 새로 만든다)
 const fs = require('fs');
 const path = require('path');
