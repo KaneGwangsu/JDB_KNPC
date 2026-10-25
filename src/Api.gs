@@ -45,13 +45,18 @@ function getAppInfo() {
 function getClassSheet(classKey, dateKey) {
   var cls = findClass_(classKey);
   checkSunday_(dateKey);
-  var excluded = excludedWeeks_().find(function (e) { return e.날짜 === dateKey; });
+  var excludedRows = excludedWeeks_();
+  var excluded = excludedRows.find(function (e) { return e.날짜 === dateKey; });
+  var settings = readSettings_();
+  var data = rosterData_();
+  var members = markLongAbsent(rosterAt(data, classKey, dateKey), data.attendance, excludedMap_(excludedRows),
+    settings.시작주일, dateKey, settings.장기결석기준);
   return {
     반: cls.반,
     담당교사: cls.담당교사,
     날짜: dateKey,
     excluded: excluded ? excluded.사유 : null,
-    members: addDisplayNames(rosterAt(rosterData_(), classKey, dateKey)),
+    members: addDisplayNames(members),
   };
 }
 

@@ -256,10 +256,50 @@ function rosterAt(data, classKey, dateKey) {
     var rec = recordById[id];
     members.push({ 학생ID: id, 이름: rec.이름, 학년: '', 구분: rec.구분, 장기결석: false, 상태: rec.상태, 사유: rec.사유 || '', 예외: rec.예외 === '예외' });
   });
-  return members.sort(function (a, b) {
+  return sortMembers_(members);
+}
+
+// 명단 순서: 담임 → 장기결석이 아닌 사람 이름순 → 장기결석인 사람
+function sortMembers_(members) {
+  return members.slice().sort(function (a, b) {
     return ((b.구분 === TEACHER_KIND) - (a.구분 === TEACHER_KIND)) || (a.장기결석 - b.장기결석) ||
       compareText_(a.이름, b.이름) || compareText_(a.학생ID, b.학생ID);
   });
+}
+
+// 집계 제외 주 줄들을 { 날짜: 사유 } 맵으로
+function excludedMap_(rows) {
+  var map = {};
+  rows.forEach(function (r) { map[r.날짜] = r.사유; });
+  return map;
+}
+
+// endSunday(포함)부터 거꾸로 연속으로 결석한 주 수. 집계 제외 주와 기록이 없는 주는 건너뛰고, 출석(예외인정 포함)이면 멈춘다.
+// records는 한 사람의 출석 줄들, excluded는 { 날짜: 사유 } 맵. 마지막출석은 멈춘 주일('' 이면 없음).
+function longAbsenceStreak(records, excluded, startSunday, endSunday) {
+  var byWeek = {};
+  records.forEach(function (r) { byWeek[r.날짜] = r; });
+  var streak = 0;
+  var lastPresent = '';
+  for (var week = endSunday; week >= startSunday; week = addWeeks(week, -1)) {
+    if (Object.prototype.hasOwnProperty.call(excluded, week)) continue;
+    var r = byWeek[week];
+    if (!r) continue;
+    if (r.상태 === '출석') { lastPresent = week; break; }
+    streak += 1;
+  }
+  return { 연속: streak, 마지막출석: lastPresent };
+}
+
+// 학생이 그날 직전 주일까지 threshold주 이상 연속 결석이면 장기결석으로 표시하고 순서를 다시 매긴다.
+function markLongAbsent(members, attendance, excluded, startSunday, dateKey, threshold) {
+  var recordsById = groupBy_(attendance, function (a) { return a.학생ID; });
+  var endSunday = addWeeks(dateKey, -1);
+  return sortMembers_(members.map(function (m) {
+    var long = m.구분 === '학생' &&
+      longAbsenceStreak(recordsById[m.학생ID] || [], excluded, startSunday, endSunday).연속 >= threshold;
+    return Object.assign({}, m, { 장기결석: long });
+  }));
 }
 
 // 같은 이름이 있으면 학년(학년도 같으면 학생ID)을 붙여 구분한다.

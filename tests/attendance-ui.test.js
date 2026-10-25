@@ -21,9 +21,8 @@ test('toggleStatus', () => {
   assert.deepEqual(plain(V.toggleStatus(m('S1', '결석', '감기'), '출석')), m('S1', '출석', ''));
   assert.equal(V.toggleStatus(m('S1', '', ''), '결석').상태, '결석');
 });
-test('markAllPresent는 장기결석만 빼고 모두 출석으로 바꾸고 사유를 지운다', () => {
-  const out = plain(V.markAllPresent([m('S1', ''), m('S2', '결석', '감기'), m('S3', '', '', true), m('S4', '결석', '병원', true)]));
-  assert.deepEqual(out.map(x => [x.상태, x.사유]), [['출석', ''], ['출석', ''], ['', ''], ['결석', '병원']]);
+test('모두 출석으로 기능은 없다', () => {
+  assert.equal(typeof V.markAllPresent, 'undefined');
 });
 test('countStatuses와 pendingCount', () => {
   const list = [m('S1', '출석'), m('S2', '결석'), m('S3', ''), m('S4', '', '', true)];

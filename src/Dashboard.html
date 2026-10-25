@@ -59,7 +59,7 @@ function summaryLine(data) {
   var row = dcWeeklyCounts(data, 'students', [week])[0];
   return {
     week: md(week), present: row.present, enrolled: row.enrolled,
-    streaks: dcStreaks(data).length, threshold: data.기준.연속결석, excluded: row.excluded,
+    streaks: dcStreaks(data).length, threshold: data.기준.장기결석, excluded: row.excluded,
   };
 }
 
@@ -383,7 +383,7 @@ var DashboardView = (function () {
     var p = det.person;
     var html = '<div class="dash-card dash-detail"><div class="dash-detail-head"><h2>' + esc(p.display) + ' 출석 이력</h2>' +
       '<button type="button" class="dash-btn" data-act="close">닫기</button></div>' +
-      '<p class="dash-note">' + esc(p.cls) + ' ' + esc(ROLE_LABELS[p.role] || p.role) + (p.status !== '재적' ? ' · ' + esc(p.status) : '') +
+      '<p class="dash-note">' + esc(p.cls) + ' ' + esc(ROLE_LABELS[p.role] || p.role) + (p.removed ? ' · 명단에서 빠짐' : '') +
       ' / ' + esc(rangeLabel(weeks)) + ' · 출석 ' + det.present + '회 결석 ' + det.absent + '회</p>' +
       '<div class="dash-strip">' + det.strip.map(function (c) {
         var cls = c.state === 'o' ? 'is-o' : (c.state === 'x' ? 'is-x' : (c.state === '-' ? 'is-pending' : 'is-none'));
@@ -401,8 +401,7 @@ var DashboardView = (function () {
   }
 
   function nameButton(p, hot) {
-    return '<button type="button" class="dash-name' + (hot ? ' is-hot' : '') + '" data-act="who" data-id="' + esc(p.id) + '">' + esc(p.display) + '</button>' +
-      (p.status === '장기결석' ? '<span class="dash-tag">장기결석</span>' : '');
+    return '<button type="button" class="dash-name' + (hot ? ' is-hot' : '') + '" data-act="who" data-id="' + esc(p.id) + '">' + esc(p.display) + '</button>';
   }
 
   function weekHeads(weeks) {
@@ -425,7 +424,7 @@ var DashboardView = (function () {
       '<span><span class="dash-badge is-o"></span>출석</span><span><span class="dash-badge is-x">결</span>결석</span>' +
       '<span><span class="dash-badge is-pending">–</span>미입력</span>' +
       (admin ? '<span><span class="dash-badge is-x has-reason">결</span>점은 사유 있음</span>' : '') +
-      '<span>이름이나 결석 칸을 누르면 출석 이력이 보여요. 빨간 이름은 ' + d.기준.연속결석 + '주 이상 연속 결석 중이에요.</span></p>' +
+      '<span>이름이나 결석 칸을 누르면 출석 이력이 보여요. 빨간 이름은 ' + d.기준.장기결석 + '주 이상 연속 결석 중이에요.</span></p>' +
       '<label class="dash-select-label">보기 <select class="dash-select" data-act="rosterView">' + views.map(function (v) {
         return '<option value="' + esc(v.id) + '"' + (v.id === state.rosterView ? ' selected' : '') + '>' + esc(v.label) + '</option>';
       }).join('') + '</select></label></div>';
@@ -485,7 +484,7 @@ var DashboardView = (function () {
     html += '<div class="dash-wrap"><table class="dash-table"><thead><tr><th>이름</th><th>반</th><th>연간</th>' +
       months.map(function (m) { return '<th>' + Number(m.slice(5)) + '월</th>'; }).join('') + '</tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr><td>' + nameButton(r.person, false) + (r.person.status === '졸업' || r.person.status === '전출' ? '<span class="dash-tag">' + esc(r.person.status) + '</span>' : '') +
+        return '<tr><td>' + nameButton(r.person, false) + (r.person.removed ? '<span class="dash-tag">빠짐</span>' : '') +
           '</td><td>' + esc(r.person.cls) + '</td><td class="dash-cnt">' + rateLabel(r.year) + '</td>' +
           r.months.map(function (v) { return '<td>' + rateLabel(v) + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table></div></div>';
@@ -514,12 +513,12 @@ var DashboardView = (function () {
         }).join('') + '</tbody></table></div>';
     };
     var html = '<div class="dash-chips dash-grade-chips">' + chips + '</div>' + detailHtml();
-    html += '<div class="dash-card"><h2>연속 결석 ' + d.기준.연속결석 + '주 이상</h2><p class="dash-note">기간 설정과 관계없이 가장 최근 주일(' +
+    html += '<div class="dash-card"><h2>연속 결석 ' + d.기준.장기결석 + '주 이상</h2><p class="dash-note">기간 설정과 관계없이 가장 최근 주일(' +
       esc(dotDate(d.최근주일)) + ')까지 연속으로 결석 중인 재적 학생입니다. 집계 제외 주와 미입력 주는 건너뛰고 셉니다. 주차는 학년도 첫 주일이 1주차입니다.</p>' +
       table(['이름', '학년 반', '연속 결석', '결석 주차', '결석 기간', '마지막 출석'], pick(streaks).map(function (x) {
         var cells = streakRow(x).map(esc);
         cells[0] = nameButton(x.person, false);
-        return { hot: x.streak >= d.기준.연속결석 + 1, cells: cells };
+        return { hot: x.streak >= d.기준.장기결석 + 1, cells: cells };
       }), 2) + '</div>';
     html += '<div class="dash-card"><h2>장기결석으로 지정된 학생</h2><p class="dash-note">명단에서 상태를 장기결석으로 바꾼 학생입니다. 연속 결석 목록에는 들어가지 않습니다.</p>' +
       table(['이름', '학년 반', '지정한 주일', '마지막 출석'], pick(dcLongAbsent(d)).map(function (x) {

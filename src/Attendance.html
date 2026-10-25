@@ -40,13 +40,6 @@ function toggleStatus(member, status) {
   return next;
 }
 
-// 장기결석 학생만 빼고 모두 출석으로 바꾼다 (이미 결석으로 눌린 학생도).
-function markAllPresent(members) {
-  return members.map(function (m) {
-    return m.장기결석 ? Object.assign({}, m) : Object.assign({}, m, { 상태: '출석', 사유: '' });
-  });
-}
-
 function countStatuses(members) {
   var counts = { 출석: 0, 결석: 0, 미입력: 0 };
   members.forEach(function (m) { counts[m.상태 || '미입력'] += 1; });
@@ -179,8 +172,7 @@ var AttendanceView = (function () {
       '<span class="count-pending">미입력 ' + counts.미입력 + '</span></p>' +
       (sheet.excluded ? '<p class="notice">' + esc(excludedMessage(sheet.excluded)) + '</p>' : '');
     if (members.length) {
-      html += '<button type="button" class="btn btn-block" data-act="all">모두 출석으로</button>' +
-        '<ul class="student-list">' + members.map(studentHtml).join('') + '</ul>';
+      html += '<ul class="student-list">' + members.map(studentHtml).join('') + '</ul>';
     } else {
       html += '<p class="empty">이 날짜에 이 반 명단이 없어요.</p>';
     }
@@ -272,7 +264,6 @@ var AttendanceView = (function () {
     else if (act === 'change-class') leave(renderClassPicker);
     else if (act === 'prev') leave(function () { openSheet(classKey, info.sundays[at - 1]); });
     else if (act === 'next') leave(function () { openSheet(classKey, info.sundays[at + 1]); });
-    else if (act === 'all') { members = markAllPresent(members); renderSheet(); }
     else if (act === 'save') save();
     else if (act === '출석' || act === '결석') {
       var id = target.closest('li').getAttribute('data-id');

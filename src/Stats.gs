@@ -26,8 +26,8 @@ function movesOf_(student, events, weeks) {
   var prev = null;
   weeks.forEach(function (week) {
     var m = membershipAt(student, events, week);
-    var cur = m ? { cls: m.반, status: m.상태 } : { cls: '', status: '' };
-    if (!prev || prev.cls !== cur.cls || prev.status !== cur.status) moves.push({ from: week, cls: cur.cls, status: cur.status });
+    var cur = { cls: m ? m.반 : '' };
+    if (!prev || prev.cls !== cur.cls) moves.push({ from: week, cls: cur.cls });
     prev = cur;
   });
   return moves;
@@ -52,7 +52,7 @@ function buildDashboardData(p) {
     var row = {
       id: s.학생ID, name: s.이름, display: names[s.학생ID] || s.이름, role: s.구분,
       grade: s.구분 === TEACHER_KIND ? (classGrade[s.반] === undefined ? null : classGrade[s.반]) : gradeNumber_(s.학년),
-      cls: s.반, status: s.상태,
+      cls: s.반, removed: s.뺀주일 || '',
     };
     var clsAt = {};
     var moved = false;
@@ -70,7 +70,7 @@ function buildDashboardData(p) {
     시작주일: start,
     최근주일: p.endSunday,
     기준시각: p.stamp,
-    기준: { 연속결석: p.settings.연속결석기준, 등반: p.settings.등반기준 },
+    기준: { 장기결석: p.settings.장기결석기준, 등반: p.settings.등반기준 },
     weeks: weeks,
     excluded: p.excluded.map(function (e) { return { week: e.날짜, reason: e.사유 }; }),
     classes: classes,

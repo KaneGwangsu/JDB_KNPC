@@ -61,10 +61,10 @@ test('applyReasonsError', () => {
   assert.equal(st.reasons, null);
   V.adminKey.clear();
 });
-test('summaryLine은 설정의 연속 결석 기준을 쓴다', () => {
+test('summaryLine은 설정의 장기결석 기준을 쓴다', () => {
   const data = makeData();
   assert.equal(V.summaryLine(data).threshold, 3);
-  data.기준.연속결석 = 4;
+  data.기준.장기결석 = 4;
   assert.equal(V.summaryLine(data).threshold, 4);
 });
 test('rosterViewMemo는 같은 데이터·보기·기간이면 다시 계산하지 않는다', () => {

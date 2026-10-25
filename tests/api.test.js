@@ -32,6 +32,11 @@ test('getClassSheet: 그날 명단, 집계 제외, 장기결석 표시', () => {
   assert.equal(ms[ms.length - 1].장기결석, true);
   assert.ok(ms.every(m => typeof m.표시이름 === 'string'));
 });
+test('getClassSheet: 명단에서 뺀 학생은 뺀 주일부터 보이지 않는다', () => {
+  const ctx = fresh();
+  assert.ok(!plain(ctx.getClassSheet('2학년 2반', '2026-10-11')).members.some(m => m.학생ID === d.cases.removed));
+  assert.ok(plain(ctx.getClassSheet('2학년 2반', '2026-09-27')).members.some(m => m.학생ID === d.cases.removed));
+});
 test('getClassSheet: 없는 반과 잘못된 날짜', () => {
   const ctx = fresh();
   assert.throws(() => ctx.getClassSheet('9학년 9반', W8), /없는 반이에요/);

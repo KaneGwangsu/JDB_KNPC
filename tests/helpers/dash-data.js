@@ -6,7 +6,7 @@ const testData = plain(S.buildTestData('2026-10-18', 8, 20261024));
 
 function makeData() {
   return plain(S.buildDashboardData({
-    settings: { 학년도: '2026', 시작주일: '2026-08-30', 연속결석기준: 3, 등반기준: 3 },
+    settings: { 학년도: '2026', 시작주일: '2026-08-30', 장기결석기준: 3, 등반기준: 3 },
     endSunday: '2026-10-18',
     stamp: '2026-10-24 15:00',
     classes: testData.classes,

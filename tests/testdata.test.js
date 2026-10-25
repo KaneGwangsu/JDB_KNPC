@@ -28,9 +28,20 @@ test('반 이동과 장기결석이 이력과 기록에 반영된다', () => {
   assert.ok(d.history.some(h => h.학생ID === moved.학생ID && h.종류 === '반이동' && h.이전 === '1학년 2반' && h.적용주일 === W[3]));
   assert.equal(recs(moved.학생ID).find(a => a.날짜 === W[2]).반, '1학년 2반');
   assert.equal(recs(moved.학생ID).find(a => a.날짜 === W[3]).반, '1학년 3반');
-  assert.equal(byId(d.cases.longAbsent).상태, '장기결석');
-  assert.ok(d.history.some(h => h.학생ID === d.cases.longAbsent && h.종류 === '상태변경' && h.적용주일 === W[2]));
-  assert.ok(recs(d.cases.longAbsent).filter(a => a.날짜 >= W[2]).every(a => a.상태 === '결석'));
+});
+test('장기결석 사례는 W2부터 W7까지 계속 결석이고 이력은 등록뿐이다', () => {
+  const la = d.cases.longAbsent;
+  assert.equal(byId(la).뺀주일, '');
+  assert.deepEqual(d.history.filter(h => h.학생ID === la).map(h => h.종류), ['등록']);
+  assert.deepEqual(W.map(w => statusOn(la, w)), ['출석', '출석', '결석', '결석', '결석', '결석', '결석', '결석']);
+});
+test('명단에서 뺀 사례: W6부터 빠지고 그 뒤 기록이 없다', () => {
+  const id = d.cases.removed;
+  assert.equal(byId(id).반, '2학년 2반');
+  assert.equal(byId(id).뺀주일, W[6]);
+  assert.ok(d.history.some(h => h.학생ID === id && h.종류 === '빼기' && h.적용주일 === W[6]));
+  assert.deepEqual(W.map(w => statusOn(id, w)).slice(5).map(x => x === ''), [false, true, true]);
+  assert.ok(recs(id).length >= 5);
 });
 test('연속 결석과 새친구 등반 상황', () => {
   assert.deepEqual(W.map(w => statusOn(d.cases.streak, w)), ['출석', '출석', '출석', '결석', '', '결석', '결석', '결석']);

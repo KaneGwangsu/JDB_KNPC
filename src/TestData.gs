@@ -1,5 +1,5 @@
 // 테스트 데이터. 고정 시드로 예시 명단과 같은 구성의 가짜 명단과 출석을 만든다.
-// 연속 결석, 등반, 반 이동 같은 상황을 일부러 넣어 둔다 (cases).
+// 장기결석, 연속 결석, 등반, 반 이동, 명단에서 빼기 같은 상황을 일부러 넣어 둔다 (cases).
 
 var TEST_SURNAMES = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '홍'];
 var TEST_SYLLABLES = ['민', '서', '지', '하', '윤', '도', '현', '준', '예', '채', '수', '은', '유', '시', '나', '다', '연', '우', '주', '태', '아', '린', '율', '결', '람', '빈', '원', '호', '희', '성'];
@@ -80,6 +80,7 @@ function buildTestData(endSunday, weeks, seed) {
     sameNameSameClass: [idAt('새친구반', 1), idAt('새친구반', 6)],
     moved: lastIn('1학년 2반'),
     longAbsent: lastIn('1학년 4반'),
+    removed: lastIn('2학년 2반'),
     streak: idAt('2학년 1반', 0),
     promoteYes: idAt('새친구반', 0),
     promoteNo: idAt('새친구반', 2),
@@ -88,11 +89,11 @@ function buildTestData(endSunday, weeks, seed) {
     partialClass: '3학년 5반',
   };
 
-  // 반 이동 (W4부터 1학년 3반)과 장기결석 (W3부터)
+  // 반 이동 (W4부터 1학년 3반)과 명단에서 빼기 (W6부터)
   byId[cases.moved].반 = '1학년 3반';
   history.push({ 처리일시: W[3] + ' 13:00', 학생ID: cases.moved, 이름: byId[cases.moved].이름, 종류: '반이동', 이전: '1학년 2반', 이후: '1학년 3반', 적용주일: W[3] });
-  byId[cases.longAbsent].상태 = '장기결석';
-  history.push({ 처리일시: W[2] + ' 13:00', 학생ID: cases.longAbsent, 이름: byId[cases.longAbsent].이름, 종류: '상태변경', 이전: '재적', 이후: '장기결석', 적용주일: W[2] });
+  byId[cases.removed].뺀주일 = W[6];
+  history.push({ 처리일시: W[6] + ' 13:00', 학생ID: cases.removed, 이름: byId[cases.removed].이름, 종류: '빼기', 이전: '', 이후: '', 적용주일: W[6], 처리자: '관리자' });
 
   // 정해 둔 출석 모양 (W1~W8). 8주보다 길면 마지막 값이 이어진다. ''은 기록 없음.
   var P = '출석', A = '결석', N = '';
@@ -117,11 +118,12 @@ function buildTestData(endSunday, weeks, seed) {
         if (status) addRecord(s, date, status, '');
         return;
       }
+      // 장기결석: W2부터 끝까지 계속 결석 (집계 제외 주 포함)
       if (s.학생ID === cases.longAbsent) {
-        if (wi < 2) addRecord(s, date, P, '');
-        else if (wi < 4) addRecord(s, date, A, '연락 안 됨');
+        addRecord(s, date, wi < 2 ? P : A, wi < 2 ? '' : '연락 안 됨');
         return;
       }
+      if (s.학생ID === cases.removed && wi >= 6) return;
       if (wi === last && (s.반 === cases.emptyClass || skipLast[s.학생ID])) return;
       var present = rand() < (s.구분 === TEACHER_KIND ? 0.9 : 0.85);
       var reason = present ? '' : pick(TEST_REASONS);

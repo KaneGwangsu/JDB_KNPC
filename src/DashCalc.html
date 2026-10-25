@@ -3,8 +3,6 @@
 // 사람 한 줄의 주일 날짜 칸은 출석 1, 결석 0이고, 칸이 없으면 미입력이다.
 // 숫자 규칙은 설계 문서(2026-10-25) 7장과 같다. 서버 함수와 이름이 겹치지 않게 모두 dc로 시작한다.
 
-var DC_ACTIVE = ['재적', '장기결석'];
-
 function dcHas_(person, week) {
   return Object.prototype.hasOwnProperty.call(person, week);
 }
@@ -13,7 +11,7 @@ function dcHas_(person, week) {
 function dcMemberAt(person, week) {
   var found = null;
   (person.moves || []).forEach(function (m) { if (m.from <= week) found = m; });
-  return found && found.cls ? { cls: found.cls, status: found.status } : null;
+  return found && found.cls ? { cls: found.cls } : null;
 }
 
 // 그 주일 기록이 저장된 반. 반을 옮긴 사람만 clsAt이 있다.
@@ -28,16 +26,11 @@ function dcIsExcluded(data, week) {
   return null;
 }
 
-function dcActiveAt_(person, week) {
-  var m = dcMemberAt(person, week);
-  return m && DC_ACTIVE.indexOf(m.status) >= 0 ? m : null;
-}
-
 // 칸 하나: o 출석, x 결석, - 미입력(그 주 소속인데 기록 없음), null 소속 아님.
 function dcCell(data, person, week) {
   var excluded = dcIsExcluded(data, week) !== null;
   if (dcHas_(person, week)) return { state: person[week] === 1 ? 'o' : 'x', excluded: excluded };
-  return { state: dcActiveAt_(person, week) ? '-' : null, excluded: excluded };
+  return { state: dcMemberAt(person, week) !== null ? '-' : null, excluded: excluded };
 }
 
 // 기간 줄. quick: 10w(최근 10주) / 26w(최근 6개월) / year(학년도 전체) / null(직접). 학년도 밖은 data.weeks에 없다.
@@ -101,7 +94,7 @@ function dcGroupDef_(data, groupId) {
   return { role: '학생', classes: keysOf(function (c) { return c.kind === '학생'; }) };
 }
 
-// 주마다 출석·결석·미입력·재적 인원. 재적 = 그 주 그 묶음 소속(재적·장기결석) + 그날 그 묶음 반에 기록이 있는 사람.
+// 주마다 출석·결석·미입력·재적 인원. 재적 = 그 주 그 묶음 소속(명단에 있는 사람) + 그날 그 묶음 반에 기록이 있는 사람.
 // 반은 기록에 저장된 그날의 반으로 센다.
 function dcWeeklyCounts(data, groupId, weeks) {
   var def = dcGroupDef_(data, groupId);
@@ -111,7 +104,7 @@ function dcWeeklyCounts(data, groupId, weeks) {
     var row = { week: week, present: 0, absent: 0, pending: 0, enrolled: 0, excluded: dcIsExcluded(data, week) };
     people.forEach(function (p) {
       var recorded = dcHas_(p, week) && inSet(dcClassAt(p, week));
-      var m = dcActiveAt_(p, week);
+      var m = dcMemberAt(p, week);
       if (!recorded && !(m && inSet(m.cls))) return;
       row.enrolled += 1;
       if (recorded && p[week] === 1) row.present += 1;
@@ -189,7 +182,7 @@ function dcRateTable(data, opt) {
   return data.roster
     .filter(function (p) {
       if (p.role !== opt.role) return false;
-      if (!opt.includeInactive && DC_ACTIVE.indexOf(p.status) < 0) return false;
+      if (!opt.includeInactive && p.removed) return false;
       if (grade !== null) return gradeOf[p.cls] === grade;
       return !key || p.cls === key;
     })
@@ -216,11 +209,11 @@ function dcByGrade_(a, b) {
   return ga - gb;
 }
 
-// 연속 결석 기준 이상인 재적 학생. 최근 주일부터 거꾸로 세며 집계 제외 주와 미입력 주는 건너뛴다.
+// 연속 결석 기준 이상인 명단 속 학생. 최근 주일부터 거꾸로 세며 집계 제외 주와 미입력 주는 건너뛴다.
 function dcStreaks(data) {
   var out = [];
   data.roster.forEach(function (p) {
-    if (p.role !== '학생' || p.status !== '재적') return;
+    if (p.role !== '학생' || p.removed) return;
     var streak = 0;
     var fromWeek = '';
     var toWeek = '';
@@ -233,7 +226,7 @@ function dcStreaks(data) {
       if (!toWeek) toWeek = w;
       fromWeek = w;
     }
-    if (streak < data.기준.연속결석) return;
+    if (streak < data.기준.장기결석) return;
     out.push({
       person: p, grade: p.grade, classLabel: p.cls, streak: streak,
       fromWeek: fromWeek, toWeek: toWeek, fromNo: dcWeekNo(data, fromWeek), toNo: dcWeekNo(data, toWeek), lastPresent: lastPresent,
@@ -242,27 +235,16 @@ function dcStreaks(data) {
   return out.sort(function (a, b) { return (b.streak - a.streak) || dcByGrade_(a, b) || dcText_(a.person.display, b.person.display); });
 }
 
-// 상태가 장기결석인 학생. since는 장기결석이 시작된 주일.
+// 장기결석 목록. 학생 상태가 없어져 비워 둔다 (자동 판정으로 바꾸는 것은 Task 8).
 function dcLongAbsent(data) {
-  return data.roster
-    .filter(function (p) { return p.role === '학생' && p.status === '장기결석'; })
-    .map(function (p) {
-      var since = '';
-      var prev = '';
-      (p.moves || []).forEach(function (m) {
-        if (m.status === '장기결석' && prev !== '장기결석') since = m.from;
-        prev = m.status;
-      });
-      return { person: p, grade: p.grade, classLabel: p.cls, since: since, lastPresent: dcLastPresent_(data, p) };
-    })
-    .sort(function (a, b) { return dcByGrade_(a, b) || dcText_(a.person.display, b.person.display); });
+  return [];
 }
 
 // 지금 새친구반인 학생 중 새친구반으로 출석한 횟수(집계 제외 주 뺌)가 등반 기준 이상인 사람
 function dcPromotions(data) {
   var out = [];
   data.roster.forEach(function (p) {
-    if (p.role !== '학생' || p.cls !== '새친구반' || DC_ACTIVE.indexOf(p.status) < 0) return;
+    if (p.role !== '학생' || p.cls !== '새친구반' || p.removed) return;
     var count = data.weeks.filter(function (w) {
       return p[w] === 1 && dcClassAt(p, w) === '새친구반' && dcIsExcluded(data, w) === null;
     }).length;
@@ -303,7 +285,7 @@ function dcRosterView(data, view, weeks) {
   var plainRows = function (people) {
     return people.map(function (p) { return row(p, weeks.map(function (w) { return dcCell(data, p, w); })); });
   };
-  var active = function (p) { return DC_ACTIVE.indexOf(p.status) >= 0; };
+  var active = function (p) { return !p.removed; };
   var byName = function (a, b) { return dcText_(a.display, b.display) || dcText_(a.id, b.id); };
   var teachersCard = function () {
     var people = data.roster.filter(function (p) { return p.role === '담임교사' && active(p); })
@@ -320,13 +302,13 @@ function dcRosterView(data, view, weeks) {
       return weeks.some(function (w) { return dcHas_(p, w) && dcClassAt(p, w) === key; });
     }).sort(function (a, b) {
       return ((b.role === '담임교사') - (a.role === '담임교사')) ||
-        ((a.status === '장기결석') - (b.status === '장기결석')) || byName(a, b);
+        byName(a, b);
     });
     // 그 주에 이 반 소속(기록이 있으면 기록의 반)일 때만 칸을 채운다.
     var rows = people.map(function (p) {
       return row(p, weeks.map(function (w) {
         var cell = dcCell(data, p, w);
-        var here = dcHas_(p, w) ? dcClassAt(p, w) === key : (dcActiveAt_(p, w) || {}).cls === key;
+        var here = dcHas_(p, w) ? dcClassAt(p, w) === key : (dcMemberAt(p, w) || {}).cls === key;
         return here ? cell : { state: null, excluded: cell.excluded };
       }));
     });

@@ -8,8 +8,8 @@ const P = id => data.roster.find(p => p.id === id);
 
 test('dcMemberAt, dcClassAt, dcCell', () => {
   const m = P(d.cases.moved);
-  assert.deepEqual(plain(C.dcMemberAt(m, '2026-09-13')), { cls: '1학년 2반', status: '재적' });
-  assert.deepEqual(plain(C.dcMemberAt(m, '2026-09-20')), { cls: '1학년 3반', status: '재적' });
+  assert.deepEqual(plain(C.dcMemberAt(m, '2026-09-13')), { cls: '1학년 2반' });
+  assert.deepEqual(plain(C.dcMemberAt(m, '2026-09-20')), { cls: '1학년 3반' });
   assert.equal(C.dcMemberAt(m, '2026-08-23'), null);
   assert.equal(C.dcClassAt(m, '2026-09-13'), '1학년 2반');
   assert.equal(C.dcClassAt(m, '2026-09-20'), '1학년 3반');
@@ -21,7 +21,7 @@ test('dcMemberAt, dcClassAt, dcCell', () => {
   assert.equal(C.dcIsExcluded(data, '2026-10-11'), null);
 });
 test('dcCell: 소속이 아니고 기록도 없으면 null', () => {
-  const gone = Object.assign({}, P(d.cases.streak), { moves: [{ from: '2026-08-30', cls: '2학년 1반', status: '전출' }] });
+  const gone = Object.assign({}, P(d.cases.streak), { moves: [{ from: '2026-08-30', cls: '' }] });
   assert.deepEqual(plain(C.dcCell(data, gone, '2026-09-27')), { state: null, excluded: false });
 });
 test('dcRange', () => {
@@ -44,7 +44,7 @@ test('dcGroups', () => {
 });
 test('dcWeeklyCounts: 묶음별 인원과 미입력, 제외', () => {
   const last = plain(C.dcWeeklyCounts(data, 'students', data.weeks)).pop();
-  const studentsNow = data.roster.filter(p => p.role === '학생' && ['재적', '장기결석'].includes(p.status)).length;
+  const studentsNow = data.roster.filter(p => p.role === '학생' && !p.removed).length;
   assert.equal(last.enrolled, studentsNow);
   assert.equal(last.present + last.absent + last.pending, last.enrolled);
   assert.ok(last.pending >= 8);
