@@ -97,7 +97,7 @@ function mergeMembers(fresh, current) {
 
 // 입력한 이름의 앞뒤 공백을 지우고 안쪽 공백은 하나로 줄인다 (서버 cleanName_과 같은 규칙).
 function cleanTypedName(text) {
-  return String(text || '').replace(/s+/g, ' ').trim();
+  return String(text || '').replace(/\s+/g, ' ').trim();
 }
 
 // 새 친구 추가 대화상자. 이름(학년 없는 반이면 학년도)을 받아 { name, grade }로, 취소면 null로 끝난다.
