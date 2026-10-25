@@ -4,7 +4,7 @@
 
 var DB_BACKEND = null;
 var LOCK_BUSY_MESSAGE = '다른 선생님이 저장 중이에요. 잠시 후 다시 눌러 주세요.';
-var SETTING_ORDER = ['학년도', '시작주일', '연속결석기준', '등반기준'];
+var SETTING_ORDER = ['학년도', '시작주일', '장기결석기준', '등반기준'];
 
 function backend_() {
   if (!DB_BACKEND) DB_BACKEND = createSheetBackend_();
@@ -91,7 +91,7 @@ function readSettings_() {
   return {
     학년도: values.학년도 || '',
     시작주일: values.시작주일 || '',
-    연속결석기준: Number(values.연속결석기준) || 3,
+    장기결석기준: Number(values.장기결석기준) || 4,
     등반기준: Number(values.등반기준) || 3,
   };
 }

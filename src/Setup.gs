@@ -37,12 +37,34 @@ function loadTestData_() {
   return result;
 }
 
-// 없는 탭만 만들고 열 이름을 쓴다. 이미 있는 데이터는 건드리지 않는다. 알릴 말을 돌려준다.
+// 이미 있는 탭에 빠진 열 이름을 1행 맨 끝에 덧붙인다. 덧붙인 열 이름을 돌려준다.
+// 예전 버전으로 만든 시트에 새 열(예: 출석 탭의 예외)을 더할 때 쓴다.
+function addMissingColumns_(sheet, headers) {
+  var lastCol = sheet.getLastColumn();
+  var have = lastCol === 0 ? [] : sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(normalizeCell);
+  var added = [];
+  headers.forEach(function (h) {
+    if (have.indexOf(h) >= 0) return;
+    var col = lastCol + added.length + 1;
+    sheet.getRange(1, col, sheet.getMaxRows(), 1).setNumberFormat('@');
+    sheet.getRange(1, col).setValue(h).setFontWeight('bold');
+    added.push(h);
+  });
+  return added;
+}
+
+// 없는 탭만 만들고 열 이름을 쓴다. 이미 있는 데이터는 건드리지 않는다. 있는 탭에 빠진 열은 덧붙인다. 알릴 말을 돌려준다.
 function setupSheets_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ss.setSpreadsheetTimeZone('Asia/Seoul');
+  var notes = [];
   Object.keys(TABLES).forEach(function (name) {
-    if (ss.getSheetByName(name)) return;
+    var existing = ss.getSheetByName(name);
+    if (existing) {
+      var added = addMissingColumns_(existing, TABLES[name]);
+      if (added.length) notes.push("'" + name + "' 탭에 " + added.join(', ') + ' 열을 더했어요.');
+      return;
+    }
     var sheet = ss.insertSheet(name);
     var headers = TABLES[name];
     sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('@');
@@ -55,9 +77,9 @@ function setupSheets_() {
   });
   if (readTable_('설정').length === 0) {
     var year = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy');
-    writeSettings_({ 학년도: year, 시작주일: sundaysBetween(year + '-01-01', year + '-01-07')[0], 연속결석기준: 3, 등반기준: 3 });
+    writeSettings_({ 학년도: year, 시작주일: sundaysBetween(year + '-01-01', year + '-01-07')[0], 장기결석기준: 4, 등반기준: 3 });
   }
-  var warnings = [];
+  var warnings = notes;
   if (Session.getScriptTimeZone() !== 'Asia/Seoul') {
     warnings.push('Apps Script 프로젝트 설정에서 시간대를 서울로 바꿔 주세요.');
   }

@@ -21,10 +21,10 @@ test('날짜 형식 셀도 글자 날짜로 읽는다', () => {
 });
 test('설정: 기본값과 쓰기', () => {
   const ctx = fresh();
-  assert.deepEqual(plain(ctx.readSettings_()), { 학년도: '', 시작주일: '', 연속결석기준: 3, 등반기준: 3 });
+  assert.deepEqual(plain(ctx.readSettings_()), { 학년도: '', 시작주일: '', 장기결석기준: 4, 등반기준: 3 });
   ctx.writeSettings_({ 학년도: '2026', 시작주일: '2026-01-04' });
   ctx.writeSettings_({ 등반기준: 4 });
-  assert.deepEqual(plain(ctx.readSettings_()), { 학년도: '2026', 시작주일: '2026-01-04', 연속결석기준: 3, 등반기준: 4 });
+  assert.deepEqual(plain(ctx.readSettings_()), { 학년도: '2026', 시작주일: '2026-01-04', 장기결석기준: 4, 등반기준: 4 });
   assert.deepEqual(plain(ctx.readTable_('설정')).map(r => r.항목), ['학년도', '시작주일', '등반기준']);
 });
 test('importRoster: 반·학생·이력을 채우고 출석을 비운다', () => {
@@ -53,4 +53,27 @@ test('loadTestData: 오늘 기준 8주 가짜 데이터를 넣는다', () => {
   assert.deepEqual(r, { students: d.students.length, attendance: d.attendance.length });
   assert.equal(ctx.readSettings_().시작주일, '2026-08-30');
   assert.equal(ctx.readTable_('집계제외주')[0].날짜, '2026-10-04');
+});
+
+// 가짜 시트: 1행 열 이름과 서식 호출만 흉내 낸다.
+function fakeSheet(header) {
+  const sheet = { header: header.slice(), formats: [], bolds: [] };
+  sheet.getLastColumn = () => sheet.header.length;
+  sheet.getMaxRows = () => 1000;
+  sheet.getRange = (row, col, rows, cols) => ({
+    getValues: () => [sheet.header.slice(col - 1, col - 1 + cols)],
+    setNumberFormat(f) { sheet.formats.push([col, f]); return this; },
+    setValue(v) { sheet.header[col - 1] = v; return this; },
+    setFontWeight(w) { sheet.bolds.push(col); return this; },
+  });
+  return sheet;
+}
+test('시트 처음 만들기: 이미 있는 탭에 빠진 열을 덧붙인다', () => {
+  const ctx = fresh();
+  const sheet = fakeSheet(['날짜', '학생ID', '이름', '반', '구분', '상태', '사유', '저장시각']);
+  assert.deepEqual(plain(ctx.addMissingColumns_(sheet, ctx.TABLES.출석)), ['예외']);
+  assert.equal(sheet.header[8], '예외');
+  assert.deepEqual(sheet.formats, [[9, '@']]);
+  assert.deepEqual(plain(ctx.addMissingColumns_(sheet, ctx.TABLES.출석)), []);
+  assert.equal(sheet.header.length, 9);
 });

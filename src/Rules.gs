@@ -172,7 +172,7 @@ function buildRoster(rows, startSunday, stamp) {
     counts[prefix] += 1;
     return {
       학생ID: prefix + pad4_(counts[prefix]), 구분: r.구분, 이름: r.이름, 학년: r.학년,
-      반: r.key, 상태: '재적', 등록일: startSunday,
+      반: r.key, 뺀주일: '', 등록일: startSunday,
     };
   });
   // 반마다 담당교사를 담임교사로 넣는다. 행정교사 줄이 있는 사람(행정팀장)과 두 번째 담당 반은 건너뛴다.
@@ -185,39 +185,40 @@ function buildRoster(rows, startSunday, stamp) {
     teacherCount += 1;
     students.push({
       학생ID: 'H' + pad4_(teacherCount), 구분: TEACHER_KIND, 이름: c.담당교사, 학년: c.학년,
-      반: c.반, 상태: '재적', 등록일: startSunday,
+      반: c.반, 뺀주일: '', 등록일: startSunday,
     });
   });
   var history = students.map(function (s) {
-    return { 처리일시: stamp, 학생ID: s.학생ID, 이름: s.이름, 종류: '등록', 이전: '', 이후: s.반, 적용주일: startSunday };
+    return { 처리일시: stamp, 학생ID: s.학생ID, 이름: s.이름, 종류: '등록', 이전: '', 이후: s.반, 적용주일: startSunday, 처리자: '명단' };
   });
   return { errors: errors, classes: classes, students: students, history: history };
 }
 
 // ── 그날의 소속과 반 명단 ────────────────────────────
 
-var ACTIVE_STATUSES = ['재적', '장기결석'];
-
 // 한글 음절은 코드 순서가 가나다순이라 단순 비교로 정렬한다.
 function compareText_(a, b) {
   return a < b ? -1 : (a > b ? 1 : 0);
 }
 
-// 학생 탭의 지금 상태에서 출발해, 그날보다 뒤에 효력이 생긴 변경을 최근 것부터 되돌린다.
+// 학생 탭의 지금 모습에서 출발해, 그날보다 뒤에 효력이 생긴 변경을 최근 것부터 되돌린다.
+// 돌려주는 값: { 반 } (그날 명단에 있음) 또는 null (아직 등록 전이거나 명단에서 빠져 있음)
 function membershipAt(student, events, dateKey) {
-  var state = { 반: student.반, 상태: student.상태 };
+  var cls = student.반;
+  var removed = !!student.뺀주일 && student.뺀주일 <= dateKey;
   var later = events
     .filter(function (e) { return e.적용주일 > dateKey; })
     .sort(function (a, b) { return compareText_(b.적용주일, a.적용주일) || compareText_(b.처리일시, a.처리일시); });
   for (var i = 0; i < later.length; i++) {
     var e = later[i];
-    if (e.종류 === '등록') return null;
-    if (e.종류 === '반이동') state.반 = e.이전;
-    if (e.종류 === '상태변경') state.상태 = e.이전;
+    if (e.종류 === '등록' || e.종류 === '새친구추가') return null;
+    if (e.종류 === '반이동') cls = e.이전;
+    if (e.종류 === '빼기') removed = false;
+    if (e.종류 === '다시넣기') removed = true;
   }
-  var registered = events.some(function (e) { return e.종류 === '등록'; });
+  var registered = events.some(function (e) { return e.종류 === '등록' || e.종류 === '새친구추가'; });
   if (!registered && student.등록일 > dateKey) return null;
-  return state;
+  return removed ? null : { 반: cls };
 }
 
 function groupBy_(list, keyOf) {
@@ -229,7 +230,7 @@ function groupBy_(list, keyOf) {
   return groups;
 }
 
-// 반 C의 D일 명단 = D일에 C 소속인 재적·장기결석 학생 + D일 기록의 반이 C인 사람
+// 반 C의 D일 명단 = D일에 C 소속으로 명단에 있는 사람 + D일 기록의 반이 C인 사람 (장기결석 표시는 markLongAbsent가 채운다)
 function rosterAt(data, classKey, dateKey) {
   var eventsById = groupBy_(data.history, function (e) { return e.학생ID; });
   var recordById = {};
@@ -241,19 +242,19 @@ function rosterAt(data, classKey, dateKey) {
   data.students.forEach(function (s) {
     var m = membershipAt(s, eventsById[s.학생ID] || [], dateKey);
     var rec = recordById[s.학생ID];
-    var inClass = !!m && m.반 === classKey && ACTIVE_STATUSES.indexOf(m.상태) >= 0;
+    var inClass = !!m && m.반 === classKey;
     if (!inClass && !rec) return;
     seen[s.학생ID] = true;
     members.push({
       학생ID: s.학생ID, 이름: s.이름, 학년: s.학년, 구분: s.구분,
-      장기결석: !!m && m.상태 === '장기결석',
-      상태: rec ? rec.상태 : '', 사유: rec ? (rec.사유 || '') : '',
+      장기결석: false,
+      상태: rec ? rec.상태 : '', 사유: rec ? (rec.사유 || '') : '', 예외: !!rec && rec.예외 === '예외',
     });
   });
   Object.keys(recordById).forEach(function (id) {
     if (seen[id]) return;
     var rec = recordById[id];
-    members.push({ 학생ID: id, 이름: rec.이름, 학년: '', 구분: rec.구분, 장기결석: false, 상태: rec.상태, 사유: rec.사유 || '' });
+    members.push({ 학생ID: id, 이름: rec.이름, 학년: '', 구분: rec.구분, 장기결석: false, 상태: rec.상태, 사유: rec.사유 || '', 예외: rec.예외 === '예외' });
   });
   return members.sort(function (a, b) {
     return ((b.구분 === TEACHER_KIND) - (a.구분 === TEACHER_KIND)) || (a.장기결석 - b.장기결석) ||
@@ -340,10 +341,10 @@ function planSave(p) {
 // 탭 이름과 열 이름. 시트를 처음 만들 때와 가짜 저장소가 쓴다. 코드는 열 이름으로 값을 찾는다.
 
 var TABLES = {
-  학생: ['학생ID', '구분', '이름', '학년', '반', '상태', '등록일'],
+  학생: ['학생ID', '구분', '이름', '학년', '반', '뺀주일', '등록일'],
   반: ['반', '학년', '반이름', '담당교사', '구분', '순서'],
-  출석: ['날짜', '학생ID', '이름', '반', '구분', '상태', '사유', '저장시각'],
-  변경이력: ['처리일시', '학생ID', '이름', '종류', '이전', '이후', '적용주일'],
+  출석: ['날짜', '학생ID', '이름', '반', '구분', '상태', '사유', '예외', '저장시각'],
+  변경이력: ['처리일시', '학생ID', '이름', '종류', '이전', '이후', '적용주일', '처리자'],
   집계제외주: ['날짜', '사유'],
   설정: ['항목', '값'],
   명단붙여넣기: ROSTER_HEADERS,
