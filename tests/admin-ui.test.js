@@ -87,3 +87,8 @@ test('명단 교체 문구', () => {
   assert.equal(V.replaceConfirm('2026', { 학년도: '2027', 시작주일: '2027-01-03' }, counts),
     '지금 파일을 "2026 출석부(보관)"으로 복사해 둔 뒤, 학생·반·출석·변경이력·집계 제외 주를 모두 비우고 새 명단(학생 179명, 행정교사 10명, 담임교사 26명, 반 27개)을 넣어요. 2027학년도는 1월 3일 주일부터예요. 바꿀까요?');
 });
+test('clearedRosterRead: 새 파일을 고르거나 읽기에 실패하면 읽은 명단과 미리 확인을 지운다', () => {
+  const state = { year: '2027', start: '2027-03-07', source: 'a.xlsx', rows: [{}], preview: { errors: [], counts: {} }, paste: false, pasteText: '', archiveUrl: '' };
+  assert.deepEqual(plain(V.clearedRosterRead(state)), Object.assign({}, state, { source: '', rows: null, preview: null }));
+  assert.equal(state.rows.length, 1);
+});

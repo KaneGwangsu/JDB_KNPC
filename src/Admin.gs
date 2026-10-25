@@ -40,12 +40,14 @@ function adminHistory_(person, kind, before, after, dateKey) {
   }]);
 }
 
-// 잠금 안에서 일하고, 잠금 밖에서 대시보드 기억을 지운다.
+// 잠금 안에서 일하고, 잠금 밖에서 대시보드 기억을 지운다. 중간에 멈춰도 일부가 쓰였을 수 있으므로 늘 지운다.
 function adminWrite_(token, fn) {
   requireAdmin_(token);
-  var result = withLock_(fn);
-  clearDashCache_();
-  return result;
+  try {
+    return withLock_(fn);
+  } finally {
+    clearDashCache_();
+  }
 }
 
 // ── 명단 ─────────────────────────────────────────────
@@ -238,6 +240,8 @@ function removeExcludedWeek(token, dateKey) {
 // ── 명단 교체 (새 학년도 엑셀) ───────────────────────
 
 var ARCHIVE_FAIL_MESSAGE = '보관 파일을 만들지 못해서 교체를 멈췄어요. 아무것도 바뀌지 않았어요.';
+var EMPTY_ROSTER_MESSAGE = '명단에 사람이 없어요';
+var REPLACE_TABS = ['반', '학생', '변경이력', '출석', '집계제외주', '설정'];
 
 // rows = 화면이 엑셀에서 읽은 줄({ 구분, 이름, 학년, 반, 담당교사, _row }), settings = { 학년도, 시작주일 }.
 // 새 학년도는 앞으로 올 수 있으므로 시작주일은 주일인지만 본다.
@@ -249,10 +253,14 @@ function checkRoster_(rows, settings) {
   var errors = [];
   if (!/^\d{4}$/.test(year)) errors.push('학년도를 4자리로 넣어 주세요');
   if (!isSundayKey(start)) errors.push('시작주일은 주일 날짜로 골라 주세요');
-  var headerErrors = validateRosterHeader(Object.keys(rows[0] || {}));
+  if (!rows.length) return { errors: errors.concat([EMPTY_ROSTER_MESSAGE]), year: year, start: start, built: null };
+  var headerErrors = validateRosterHeader(Object.keys(rows[0]));
   if (headerErrors.length) return { errors: errors.concat(headerErrors), year: year, start: start, built: null };
   var built = buildRoster(rows, start, nowStamp_());
-  return { errors: errors.concat(built.errors), year: year, start: start, built: built };
+  errors = errors.concat(built.errors);
+  // 빈 명단으로 지금 자료를 지우지 않게 막는다 (담임교사는 엑셀 줄이 아니라 담당교사 열에서 생김).
+  if (!built.errors.length && !built.students.some(function (s) { return s.구분 !== TEACHER_KIND; })) errors.push(EMPTY_ROSTER_MESSAGE);
+  return { errors: errors, year: year, start: start, built: built };
 }
 
 function rosterCounts_(built) {
@@ -269,23 +277,29 @@ function previewRoster(token, rows, settings) {
 }
 
 // 지금 파일을 "<지금 학년도> 출석부(보관)"으로 복사한 뒤에만 비우고 새 명단을 넣는다.
-// 복사가 실패하면 아무것도 쓰지 않고 멈춘다.
+// 탭이 빠졌거나 복사가 실패하면 아무것도 쓰지 않고 멈춘다. 복사 뒤 쓰다가 멈추면 보관 파일 주소를 알려 준다.
 function replaceRoster(token, rows, settings) {
   return adminWrite_(token, function () {
     var checked = checkRoster_(rows, settings);
     if (checked.errors.length) throw new Error(errorSummary_(checked.errors));
+    // 탭이 없으면 여기서 오류가 나서 복사도 쓰기도 하지 않는다.
+    REPLACE_TABS.forEach(function (name) { readHeader_(name); });
     var archiveUrl;
     try {
       archiveUrl = copySpreadsheet_(readSettings_().학년도 + ' 출석부(보관)');
     } catch (e) {
       throw new Error(ARCHIVE_FAIL_MESSAGE);
     }
-    replaceRows_('반', checked.built.classes);
-    replaceRows_('학생', checked.built.students);
-    replaceRows_('변경이력', checked.built.history);
-    replaceRows_('출석', []);
-    replaceRows_('집계제외주', []);
-    writeSettings_({ 학년도: checked.year, 시작주일: checked.start });
+    try {
+      replaceRows_('반', checked.built.classes);
+      replaceRows_('학생', checked.built.students);
+      replaceRows_('변경이력', checked.built.history);
+      replaceRows_('출석', []);
+      replaceRows_('집계제외주', []);
+      writeSettings_({ 학년도: checked.year, 시작주일: checked.start });
+    } catch (e) {
+      throw new Error('명단 교체가 중간에 멈췄어요. 이전 자료는 보관 파일에 있어요: ' + archiveUrl);
+    }
     return { archiveUrl: archiveUrl, counts: rosterCounts_(checked.built) };
   });
 }

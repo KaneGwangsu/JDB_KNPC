@@ -157,6 +157,11 @@ function rowsFromPaste(text) {
   return rosterRows(ADMIN_ROSTER_HEADERS, lines, 1);
 }
 
+// 새 파일을 고르거나 읽기에 실패하면 앞 파일의 명단과 미리 확인을 지워 [교체하기]가 꺼지게 한다.
+function clearedRosterRead(state) {
+  return Object.assign({}, state, { source: '', rows: null, preview: null });
+}
+
 function rosterCountsText(counts) {
   return '학생 ' + counts.학생 + '명, 행정교사 ' + counts.행정교사 + '명, 담임교사 ' + counts.담임교사 + '명, 반 ' + counts.반 + '개';
 }
@@ -537,26 +542,31 @@ var AdminView = (function () {
     });
   }
 
-  // 못 불러오면 붙여넣기 칸으로 바꾼다.
+  // 앞 파일의 명단을 지우고, 늦게 올 미리 확인 답도 버린다.
+  function clearRead() {
+    rep = clearedRosterRead(rep);
+    previewSeq += 1;
+    render();
+  }
+
+  // 고르는 순간 앞 파일의 명단을 지운다. 도구를 못 불러오면 붙여넣기 칸으로 바꾼다.
   function readFile(file) {
-    if (!file) return;
     hideError();
+    clearRead();
+    if (!file) return;
     loadXlsx().then(function (XLSX) {
       return file.arrayBuffer().then(function (buffer) {
-        var book;
-        try {
-          book = XLSX.read(buffer, { type: 'array' });
-        } catch (e) {
-          showError('엑셀 파일을 읽지 못했어요. .xlsx 파일인지 확인해 주세요.');
-          return;
-        }
+        var book = XLSX.read(buffer, { type: 'array' });
         var sheet = book.Sheets[ADMIN_ROSTER_SHEET] || book.Sheets[book.SheetNames[0]];
         var aoa = sheet ? XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' }) : [];
         setRows(rowsFromSheet(aoa), file.name);
+      }).catch(function () {
+        clearRead();
+        showError('엑셀 파일을 읽지 못했어요. .xlsx 파일인지 확인해 주세요.');
       });
     }, function () {
       rep.paste = true;
-      render();
+      clearRead();
     });
   }
 

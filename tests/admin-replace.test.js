@@ -62,3 +62,33 @@ test('명단 교체 함수도 열쇠가 필요하다', () => {
   assert.throws(() => ctx.previewRoster('bad', rows, settings), { message: '다시 로그인해 주세요' });
   assert.throws(() => ctx.replaceRoster('bad', rows, settings), { message: '다시 로그인해 주세요' });
 });
+test('명단에 사람이 없으면 미리 확인도 교체도 막는다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  const blank = [{ 구분: '', 이름: '', 학년: '', 반: '', 담당교사: '', _row: 2 }];
+  assert.deepEqual(plain(ctx.previewRoster(T, blank, settings)).errors, ['명단에 사람이 없어요']);
+  assert.deepEqual(plain(ctx.previewRoster(T, [], settings)).errors, ['명단에 사람이 없어요']);
+  const before = JSON.stringify(ctx.DB_BACKEND.tables);
+  assert.throws(() => ctx.replaceRoster(T, blank, settings), { message: '명단에 사람이 없어요' });
+  assert.equal(JSON.stringify(ctx.DB_BACKEND.tables), before);
+  assert.deepEqual(plain(ctx.DB_BACKEND.copies), []);
+});
+test('replaceRoster: 탭이 없으면 보관 복사 전에 멈추고 아무것도 바뀌지 않는다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  delete ctx.DB_BACKEND.tables['집계제외주'];
+  const before = JSON.stringify(ctx.DB_BACKEND.tables);
+  assert.throws(() => ctx.replaceRoster(T, rows, settings), /집계제외주/);
+  assert.equal(JSON.stringify(ctx.DB_BACKEND.tables), before);
+  assert.deepEqual(plain(ctx.DB_BACKEND.copies), []);
+});
+test('replaceRoster: 보관 복사 뒤 쓰기가 멈추면 보관 주소를 알려 주고 대시보드 기억을 지운다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  const gen = ctx.DB_BACKEND.cache['dash.gen'];
+  const original = ctx.DB_BACKEND.replaceRows;
+  ctx.DB_BACKEND.replaceRows = (name, records) => {
+    if (name === '학생') throw new Error('시트 쓰기 실패');
+    return original(name, records);
+  };
+  assert.throws(() => ctx.replaceRoster(T, rows, settings),
+    { message: '명단 교체가 중간에 멈췄어요. 이전 자료는 보관 파일에 있어요: https://example.test/archive/2026 출석부(보관)' });
+  assert.notEqual(ctx.DB_BACKEND.cache['dash.gen'], gen);
+});
