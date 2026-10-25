@@ -138,4 +138,204 @@ function dcMonthlyAverages(rows) {
     return { month: month, average: Math.round(sum / list.length * 10) / 10, weeks: list.length };
   });
 }
+
+// ── 사람별 ───────────────────────────────────────────
+
+function dcText_(a, b) {
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+function dcClassOrder_(data) {
+  var order = {};
+  data.classes.forEach(function (c, i) { order[c.key] = i; });
+  return function (key) { return order[key] === undefined ? data.classes.length : order[key]; };
+}
+
+// "출석 8/10"의 두 숫자. 분모는 집계 제외가 아닌 주의 출석+결석.
+function dcCount(data, person, weeks) {
+  var out = { present: 0, total: 0 };
+  weeks.forEach(function (w) {
+    if (!dcHas_(person, w) || dcIsExcluded(data, w) !== null) return;
+    out.total += 1;
+    if (person[w] === 1) out.present += 1;
+  });
+  return out;
+}
+
+// 개인 출석률(%) = 출석 ÷ (출석 + 결석). 미입력과 집계 제외 주는 뺀다. 기록이 없으면 null.
+function dcRate(data, person, from, to) {
+  var weeks = data.weeks.filter(function (w) { return (!from || w >= from) && (!to || w <= to); });
+  var c = dcCount(data, person, weeks);
+  return c.total ? Math.round(c.present * 100 / c.total) : null;
+}
+
+// 기간에 걸친 달, 최근 달부터
+function dcMonths(weeks) {
+  var months = [];
+  weeks.forEach(function (w) {
+    var m = w.slice(0, 7);
+    if (months.indexOf(m) < 0) months.push(m);
+  });
+  return months.sort().reverse();
+}
+
+// 개인별 출석률 표. classKey: '' 전체, 'N학년' 그 학년, 그 밖에 반 하나 (학생일 때만 쓴다).
+function dcRateTable(data, opt) {
+  var orderOf = dcClassOrder_(data);
+  var gradeOf = {};
+  data.classes.forEach(function (c) { gradeOf[c.key] = c.grade; });
+  var key = opt.role === '학생' ? (opt.classKey || '') : '';
+  var grade = /^\d+학년$/.test(key) ? parseInt(key, 10) : null;
+  return data.roster
+    .filter(function (p) {
+      if (p.role !== opt.role) return false;
+      if (!opt.includeInactive && DC_ACTIVE.indexOf(p.status) < 0) return false;
+      if (grade !== null) return gradeOf[p.cls] === grade;
+      return !key || p.cls === key;
+    })
+    .sort(function (a, b) { return (orderOf(a.cls) - orderOf(b.cls)) || dcText_(a.display, b.display) || dcText_(a.id, b.id); })
+    .map(function (p) {
+      return {
+        person: p,
+        year: dcRate(data, p),
+        months: (opt.months || []).map(function (m) { return dcRate(data, p, m + '-01', m + '-31'); }),
+      };
+    });
+}
+
+function dcLastPresent_(data, person) {
+  for (var i = data.weeks.length - 1; i >= 0; i--) {
+    if (person[data.weeks[i]] === 1) return data.weeks[i];
+  }
+  return '';
+}
+
+function dcByGrade_(a, b) {
+  var ga = a.grade === null ? 99 : a.grade;
+  var gb = b.grade === null ? 99 : b.grade;
+  return ga - gb;
+}
+
+// 연속 결석 기준 이상인 재적 학생. 최근 주일부터 거꾸로 세며 집계 제외 주와 미입력 주는 건너뛴다.
+function dcStreaks(data) {
+  var out = [];
+  data.roster.forEach(function (p) {
+    if (p.role !== '학생' || p.status !== '재적') return;
+    var streak = 0;
+    var fromWeek = '';
+    var toWeek = '';
+    var lastPresent = '';
+    for (var i = data.weeks.length - 1; i >= 0; i--) {
+      var w = data.weeks[i];
+      if (dcIsExcluded(data, w) !== null || !dcHas_(p, w)) continue;
+      if (p[w] === 1) { lastPresent = w; break; }
+      streak += 1;
+      if (!toWeek) toWeek = w;
+      fromWeek = w;
+    }
+    if (streak < data.기준.연속결석) return;
+    out.push({
+      person: p, grade: p.grade, classLabel: p.cls, streak: streak,
+      fromWeek: fromWeek, toWeek: toWeek, fromNo: dcWeekNo(data, fromWeek), toNo: dcWeekNo(data, toWeek), lastPresent: lastPresent,
+    });
+  });
+  return out.sort(function (a, b) { return (b.streak - a.streak) || dcByGrade_(a, b) || dcText_(a.person.display, b.person.display); });
+}
+
+// 상태가 장기결석인 학생. since는 장기결석이 시작된 주일.
+function dcLongAbsent(data) {
+  return data.roster
+    .filter(function (p) { return p.role === '학생' && p.status === '장기결석'; })
+    .map(function (p) {
+      var since = '';
+      var prev = '';
+      (p.moves || []).forEach(function (m) {
+        if (m.status === '장기결석' && prev !== '장기결석') since = m.from;
+        prev = m.status;
+      });
+      return { person: p, grade: p.grade, classLabel: p.cls, since: since, lastPresent: dcLastPresent_(data, p) };
+    })
+    .sort(function (a, b) { return dcByGrade_(a, b) || dcText_(a.person.display, b.person.display); });
+}
+
+// 지금 새친구반인 학생 중 새친구반으로 출석한 횟수(집계 제외 주 뺌)가 등반 기준 이상인 사람
+function dcPromotions(data) {
+  var out = [];
+  data.roster.forEach(function (p) {
+    if (p.role !== '학생' || p.cls !== '새친구반' || DC_ACTIVE.indexOf(p.status) < 0) return;
+    var count = data.weeks.filter(function (w) {
+      return p[w] === 1 && dcClassAt(p, w) === '새친구반' && dcIsExcluded(data, w) === null;
+    }).length;
+    if (count >= data.기준.등반) out.push({ person: p, grade: p.grade, count: count });
+  });
+  return out.sort(function (a, b) { return (b.count - a.count) || dcText_(a.person.display, b.person.display); });
+}
+
+function dcReasonMap(list) {
+  var map = {};
+  (list || []).forEach(function (r) { map[r.person + '_' + r.week] = r.reason; });
+  return map;
+}
+
+// 상세 패널. reasonMap이 null이면(관리자 아님) 사유 자리는 null.
+function dcPersonDetail(data, personId, weeks, reasonMap) {
+  var person = data.roster.find(function (p) { return p.id === personId; });
+  if (!person) return null;
+  var c = dcCount(data, person, weeks);
+  var strip = weeks.map(function (w) {
+    var cell = dcCell(data, person, w);
+    return { week: w, state: cell.state, excluded: cell.excluded };
+  });
+  var absences = weeks.filter(function (w) { return person[w] === 0; }).reverse().map(function (w) {
+    return { week: w, weekNo: dcWeekNo(data, w), reason: reasonMap ? (reasonMap[person.id + '_' + w] || '') : null };
+  });
+  return { person: person, present: c.present, absent: c.total - c.present, strip: strip, absences: absences, reasonsShown: !!reasonMap };
+}
+
+// 반별 출석부 표. view: all / teachers / admin / 반 key
+function dcRosterView(data, view, weeks) {
+  var orderOf = dcClassOrder_(data);
+  var hot = {};
+  dcStreaks(data).forEach(function (s) { hot[s.person.id] = true; });
+  var row = function (p, cells) {
+    return { person: p, cells: cells, count: dcCount(data, p, weeks), hot: !!hot[p.id] };
+  };
+  var plainRows = function (people) {
+    return people.map(function (p) { return row(p, weeks.map(function (w) { return dcCell(data, p, w); })); });
+  };
+  var active = function (p) { return DC_ACTIVE.indexOf(p.status) >= 0; };
+  var byName = function (a, b) { return dcText_(a.display, b.display) || dcText_(a.id, b.id); };
+  var teachersCard = function () {
+    var people = data.roster.filter(function (p) { return p.role === '담임교사' && active(p); })
+      .sort(function (a, b) { return (orderOf(a.cls) - orderOf(b.cls)) || byName(a, b); });
+    return { id: 'teachers', title: '교사별 출석 현황', withClass: true, rows: plainRows(people) };
+  };
+  var adminCard = function () {
+    var people = data.roster.filter(function (p) { return p.role === '행정교사' && active(p); }).sort(byName);
+    return { id: 'admin', title: '행정팀', withClass: false, rows: plainRows(people) };
+  };
+  var classCard = function (key) {
+    var people = data.roster.filter(function (p) {
+      if (p.cls === key && active(p)) return true;
+      return weeks.some(function (w) { return dcHas_(p, w) && dcClassAt(p, w) === key; });
+    }).sort(function (a, b) {
+      return ((b.role === '담임교사') - (a.role === '담임교사')) ||
+        ((a.status === '장기결석') - (b.status === '장기결석')) || byName(a, b);
+    });
+    // 그 주에 이 반 소속(기록이 있으면 기록의 반)일 때만 칸을 채운다.
+    var rows = people.map(function (p) {
+      return row(p, weeks.map(function (w) {
+        var cell = dcCell(data, p, w);
+        var here = dcHas_(p, w) ? dcClassAt(p, w) === key : (dcActiveAt_(p, w) || {}).cls === key;
+        return here ? cell : { state: null, excluded: cell.excluded };
+      }));
+    });
+    return { id: key, title: key, withClass: false, rows: rows };
+  };
+  if (view === 'teachers') return [teachersCard()];
+  if (view === 'admin') return [adminCard()];
+  if (view !== 'all') return [classCard(view)];
+  return [teachersCard(), adminCard()].concat(
+    data.classes.filter(function (c) { return c.kind === '학생'; }).map(function (c) { return classCard(c.key); }));
+}
 </script>
