@@ -18,7 +18,7 @@ test('새로 쓰기, 고치기, 그대로 두기', () => {
   ]);
   assert.deepEqual(p.errors, []);
   assert.deepEqual(p.updates.map(u => [u._row, u.상태, u.사유, u.저장시각]), [[6, '출석', '', AT]]);
-  assert.deepEqual(p.inserts, [{ 날짜: D, 학생ID: 'S3', 이름: '신채진', 반: C, 구분: '학생', 상태: '결석', 사유: '병원', 저장시각: AT }]);
+  assert.deepEqual(p.inserts, [{ 날짜: D, 학생ID: 'S3', 이름: '신채진', 반: C, 구분: '학생', 상태: '결석', 사유: '병원', 예외: '', 저장시각: AT }]);
   assert.equal(p.saved, 3);
 });
 test('미입력으로 보낸 학생은 결석으로 저장한다', () => {
