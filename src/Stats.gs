@@ -182,3 +182,82 @@ function monthlyAverages(weekly) {
     return { 월: month, 평균: Math.round(sum / weeks.length * 10) / 10, 주일수: weeks.length };
   });
 }
+
+// ── 대시보드 데이터 (reference 모양) ──────────────────
+// 사람 한 명이 한 줄이고 주일 날짜 칸에 출석 1, 결석 0을 둔다. 기록이 없으면 칸이 없다(미입력).
+// 화면(DashCalc.html)이 이것만으로 모든 숫자를 계산한다. 결석 사유는 절대 넣지 않는다.
+
+function gradeNumber_(text) {
+  var at = GRADES.indexOf(text);
+  return at >= 0 ? at + 1 : null;
+}
+
+// 주마다 membershipAt으로 그날 소속을 구해, 바뀌는 주만 남긴다. 소속이 없으면 cls ''.
+function movesOf_(student, events, weeks) {
+  var moves = [];
+  var prev = null;
+  weeks.forEach(function (week) {
+    var m = membershipAt(student, events, week);
+    var cur = m ? { cls: m.반, status: m.상태 } : { cls: '', status: '' };
+    if (!prev || prev.cls !== cur.cls || prev.status !== cur.status) moves.push({ from: week, cls: cur.cls, status: cur.status });
+    prev = cur;
+  });
+  return moves;
+}
+
+function buildDashboardData(p) {
+  var start = p.settings.시작주일;
+  var weeks = isSundayKey(start) && start <= p.endSunday ? sundaysBetween(start, p.endSunday) : [];
+  var inWeeks = {};
+  weeks.forEach(function (w) { inWeeks[w] = true; });
+  var classes = p.classes.slice()
+    .sort(function (a, b) { return (Number(a.순서) || 0) - (Number(b.순서) || 0); })
+    .map(function (c, i) {
+      return { key: c.반, grade: gradeNumber_(c.학년), name: c.반이름, teacher: c.담당교사, kind: c.구분, order: i + 1 };
+    });
+  var classGrade = {};
+  classes.forEach(function (c) { classGrade[c.key] = c.grade; });
+  var eventsById = groupBy_(p.history, function (e) { return e.학생ID; });
+  var recordsById = groupBy_(p.attendance, function (a) { return a.학생ID; });
+  var names = displayNameMap(p.students);
+  var roster = p.students.map(function (s) {
+    var row = {
+      id: s.학생ID, name: s.이름, display: names[s.학생ID] || s.이름, role: s.구분,
+      grade: s.구분 === TEACHER_KIND ? (classGrade[s.반] === undefined ? null : classGrade[s.반]) : gradeNumber_(s.학년),
+      cls: s.반, status: s.상태,
+    };
+    var clsAt = {};
+    var moved = false;
+    (recordsById[s.학생ID] || []).forEach(function (a) {
+      if (!inWeeks[a.날짜] || (a.상태 !== '출석' && a.상태 !== '결석')) return;
+      row[a.날짜] = a.상태 === '출석' ? 1 : 0;
+      if (a.반 !== s.반) { clsAt[a.날짜] = a.반; moved = true; }
+    });
+    if (moved) row.clsAt = clsAt;
+    row.moves = movesOf_(s, eventsById[s.학생ID] || [], weeks);
+    return row;
+  });
+  return {
+    학년도: p.settings.학년도,
+    시작주일: start,
+    최근주일: p.endSunday,
+    기준시각: p.stamp,
+    기준: { 연속결석: p.settings.연속결석기준, 등반: p.settings.등반기준 },
+    weeks: weeks,
+    excluded: p.excluded.map(function (e) { return { week: e.날짜, reason: e.사유 }; }),
+    classes: classes,
+    roster: roster,
+  };
+}
+
+// 사유가 있는 결석만 한 줄씩 (reference absence_reasons 모양 + person). 관리자 열쇠를 확인한 뒤에만 쓴다.
+function buildAbsenceReasons(students, attendance, startSunday) {
+  var names = {};
+  students.forEach(function (s) { names[s.학생ID] = s.이름; });
+  return attendance
+    .filter(function (a) { return a.상태 === '결석' && a.사유 && a.날짜 >= startSunday; })
+    .sort(function (a, b) { return compareText_(a.날짜, b.날짜) || compareText_(a.학생ID, b.학생ID); })
+    .map(function (a) {
+      return { id: a.학생ID + '_' + a.날짜, person: a.학생ID, name: names[a.학생ID] || a.이름, week: a.날짜, reason: a.사유 };
+    });
+}
