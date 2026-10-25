@@ -24,3 +24,9 @@ test('markLongAbsent: 4주 이상만, 학생만, 그날은 빼고 센다', () =>
 test('excludedMap_: 날짜 → 사유', () => {
   assert.deepEqual(plain(R.excludedMap_([{ 날짜: W[4], 사유: '수련회' }, { 날짜: W[5], 사유: '' }])), { [W[4]]: '수련회', [W[5]]: '' });
 });
+
+test('시작주일이 비어 있으면(설정 오류) 거꾸로 세지 않고 0으로 돌려준다', () => {
+  const ctx = load(['src/Rules.gs']);
+  assert.deepEqual(plain(ctx.longAbsenceStreak([{ 날짜: '2026-10-18', 상태: '결석' }], {}, '', '2026-10-18')), { 연속: 0, 마지막출석: '' });
+  assert.deepEqual(plain(ctx.longAbsenceStreak([], {}, '2026-10-17', '2026-10-18')), { 연속: 0, 마지막출석: '' });
+});

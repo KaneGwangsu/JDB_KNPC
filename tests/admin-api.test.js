@@ -255,3 +255,81 @@ test('getAdminData: 뺀 사람과 장기결석 표시', () => {
   ctx.updateRows_('출석', [Object.assign({}, w3, { 상태: '결석' })]);
   assert.equal(plain(ctx.getAdminData(T)).people.find(x => x.학생ID === s).장기결석, true);
 });
+
+// ── 최종 검토 보정 ───────────────────────────────────
+
+test('관리자가 인정한 사유 없는 결석은 담임이 그대로 다시 저장해도 막히지 않는다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  const C = d.cases.emptyClass;
+  const ms = plain(ctx.getClassSheet(C, W8)).members;
+  ctx.saveClassSheet(C, W8, ms.map(m => ({ 학생ID: m.학생ID, 상태: '결석', 사유: '' })));
+  const id = ms[0].학생ID;
+  ctx.setException(T, id, W8, true);
+  const sheet = plain(ctx.getClassSheet(C, W8)).members;
+  const mine = sheet.find(m => m.학생ID === id);
+  assert.deepEqual([mine.상태, mine.예외, mine.사유], ['결석', true, '']);
+  ctx.saveClassSheet(C, W8, sheet.map(m => ({ 학생ID: m.학생ID, 상태: m.상태, 사유: m.사유, 예외: m.예외 })));
+  const row = ctx.readTable_('출석').find(a => a.학생ID === id && a.날짜 === W8);
+  assert.deepEqual([row.상태, row.예외], ['출석', '예외']);
+  // 새로 예외를 거는 것은 여전히 사유가 있어야 한다
+  const other = sheet[1].학생ID;
+  assert.throws(() => ctx.saveClassSheet(C, W8, [{ 학생ID: other, 상태: '결석', 사유: '', 예외: true }]), /예외인정은 사유가 있어야 해요/);
+});
+
+function failAppend(ctx, tab) {
+  const orig = ctx.DB_BACKEND.appendRows;
+  ctx.DB_BACKEND.appendRows = function (name, records) {
+    if (name === tab) throw new Error('기록 실패');
+    return orig.call(ctx.DB_BACKEND, name, records);
+  };
+}
+
+test('변경이력을 먼저 쓴다: 이력 쓰기가 실패하면 학생·반 표는 그대로', () => {
+  const ctx = fresh(); const T = token(ctx);
+  const id = emptyClassStudent(ctx);
+  const snap = () => JSON.stringify([ctx.readTable_('학생'), ctx.readTable_('반')]);
+  const before = snap();
+  failAppend(ctx, '변경이력');
+  assert.throws(() => ctx.adminMovePerson(T, id, '3학년 5반', W8), /기록 실패/);
+  assert.throws(() => ctx.adminRemovePerson(T, id, W8), /기록 실패/);
+  assert.throws(() => ctx.adminRenamePerson(T, id, '새이름'), /기록 실패/);
+  assert.throws(() => ctx.adminAddPerson(T, { 구분: '학생', 이름: '새친구', 학년: '1학년', 반: '1학년 1반' }, W8), /기록 실패/);
+  const removed = d.cases.removed;
+  assert.throws(() => ctx.adminRestorePerson(T, removed, W8), /기록 실패/);
+  assert.equal(snap(), before);
+});
+
+test('이력은 쓰였는데 학생 표 쓰기가 멈춰도 지난 주 명단은 바뀌지 않는다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  const id = emptyClassStudent(ctx);
+  const weeks = ['2026-09-06', '2026-10-11', W8];
+  const snap = () => JSON.stringify(weeks.map(w => ['3학년 6반', '3학년 5반'].map(c => plain(ctx.getClassSheet(c, w)).members.map(m => m.학생ID))));
+  const before = snap();
+  const orig = ctx.DB_BACKEND.updateRows;
+  ctx.DB_BACKEND.updateRows = function (name, records) {
+    if (name === '학생') throw new Error('학생 쓰기 실패');
+    return orig.call(ctx.DB_BACKEND, name, records);
+  };
+  assert.throws(() => ctx.adminMovePerson(T, id, '3학년 5반', W8), /학생 쓰기 실패/);
+  assert.equal(snap(), before);
+});
+
+test('시작주일이 아직 오지 않은 새 학년도: 그날을 골라 명단을 다룰 수 있다', () => {
+  const ctx = fresh(); const T = token(ctx);
+  const rows = [
+    { 구분: '학생', 이름: '가', 학년: '1학년', 반: '1반', 담당교사: '김선생', _row: 2 },
+    { 구분: '학생', 이름: '나', 학년: '1학년', 반: '1반', 담당교사: '김선생', _row: 3 },
+    { 구분: '학생', 이름: '라', 학년: '1학년', 반: '새친구반', 담당교사: '신선생', _row: 4 },
+    { 구분: '행정교사', 이름: '정팀장', 학년: '', 반: '행정팀', 담당교사: '정팀장', _row: 5 },
+  ];
+  const START = '2027-03-07';
+  ctx.replaceRoster(T, rows, { 학년도: '2027', 시작주일: START });
+  const p = plain(ctx.getAdminData(T));
+  assert.deepEqual(p.sundays, [START]);
+  const kids = p.people.filter(x => x.구분 === '학생');
+  ctx.adminMovePerson(T, kids[0].학생ID, '새친구반', START);
+  ctx.adminRemovePerson(T, kids[1].학생ID, START);
+  ctx.adminRestorePerson(T, kids[1].학생ID, START);
+  ctx.adminAddPerson(T, { 구분: '학생', 이름: '다', 학년: '1학년', 반: kids[0].반 }, START);
+  assert.throws(() => ctx.adminRemovePerson(T, kids[1].학생ID, '2027-03-14'), { message: '학년도 안의 주일을 골라 주세요' });
+});

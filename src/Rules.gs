@@ -287,6 +287,8 @@ function longAbsenceStreak(records, excluded, startSunday, endSunday) {
   records.forEach(function (r) { byWeek[r.날짜] = r; });
   var streak = 0;
   var lastPresent = '';
+  // 시작주일이 비었거나 주일이 아니면(설정 오류) 거꾸로 세다가 끝나지 않으므로 세지 않는다.
+  if (!isSundayKey(startSunday) || !isSundayKey(endSunday)) return { 연속: 0, 마지막출석: '' };
   for (var week = endSunday; week >= startSunday; week = addWeeks(week, -1)) {
     if (Object.prototype.hasOwnProperty.call(excluded, week)) continue;
     var r = byWeek[week];
@@ -476,7 +478,9 @@ function planSave(p) {
     var exception = e.예외 === true;
     if (exception) {
       if (asked !== '결석') { errors.push('예외인정은 결석에만 할 수 있어요 (' + m.이름 + ')'); return; }
-      if (reason === '') { errors.push('예외인정은 사유가 있어야 해요 (' + m.이름 + ')'); return; }
+      // 사유는 담임이 새로 예외를 거는 때만 필요하다. 관리자가 이미 인정한 줄은 사유가 없어도 그대로 둔다.
+      var already = !!existingById[e.학생ID] && existingById[e.학생ID].예외 === '예외';
+      if (reason === '' && !already) { errors.push('예외인정은 사유가 있어야 해요 (' + m.이름 + ')'); return; }
       if ((exceptionCounts[e.학생ID] || 0) >= EXCEPTION_MAX) { errors.push((m.표시이름 || m.이름) + '은 이미 2번 인정했어요'); return; }
       status = '출석';
     }

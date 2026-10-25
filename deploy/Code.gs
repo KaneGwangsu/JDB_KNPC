@@ -290,6 +290,8 @@ function longAbsenceStreak(records, excluded, startSunday, endSunday) {
   records.forEach(function (r) { byWeek[r.날짜] = r; });
   var streak = 0;
   var lastPresent = '';
+  // 시작주일이 비었거나 주일이 아니면(설정 오류) 거꾸로 세다가 끝나지 않으므로 세지 않는다.
+  if (!isSundayKey(startSunday) || !isSundayKey(endSunday)) return { 연속: 0, 마지막출석: '' };
   for (var week = endSunday; week >= startSunday; week = addWeeks(week, -1)) {
     if (Object.prototype.hasOwnProperty.call(excluded, week)) continue;
     var r = byWeek[week];
@@ -479,7 +481,9 @@ function planSave(p) {
     var exception = e.예외 === true;
     if (exception) {
       if (asked !== '결석') { errors.push('예외인정은 결석에만 할 수 있어요 (' + m.이름 + ')'); return; }
-      if (reason === '') { errors.push('예외인정은 사유가 있어야 해요 (' + m.이름 + ')'); return; }
+      // 사유는 담임이 새로 예외를 거는 때만 필요하다. 관리자가 이미 인정한 줄은 사유가 없어도 그대로 둔다.
+      var already = !!existingById[e.학생ID] && existingById[e.학생ID].예외 === '예외';
+      if (reason === '' && !already) { errors.push('예외인정은 사유가 있어야 해요 (' + m.이름 + ')'); return; }
       if ((exceptionCounts[e.학생ID] || 0) >= EXCEPTION_MAX) { errors.push((m.표시이름 || m.이름) + '은 이미 2번 인정했어요'); return; }
       status = '출석';
     }
@@ -1204,7 +1208,10 @@ function requireAdmin_(token) {
 }
 
 // 날짜 인자는 모두 학년도 안의 지난(또는 이번) 주일이어야 한다.
+// 명단을 교체한 직후 아직 오지 않은 시작주일은, 그날 자체만 고를 수 있다.
 function requireSunday_(dateKey) {
+  var start = readSettings_().시작주일;
+  if (isSundayKey(dateKey) && dateKey === start) return;
   if (validateSunday(dateKey, readSettings_().시작주일, todayKey_())) throw new Error(ADMIN_DATE_MESSAGE);
 }
 
@@ -1247,6 +1254,12 @@ function adminWrite_(token, fn) {
 
 // ── 명단 ─────────────────────────────────────────────
 
+// 학년도 주일 목록. 시작주일이 아직 안 왔으면 그날 하나만 준다 (새 명단을 바로 다듬을 수 있게).
+function adminSundays_(start, sunday) {
+  if (isSundayKey(start) && start > sunday) return [start];
+  return sundaysBetween(start, sunday);
+}
+
 // 반, 사람(뺀 사람 포함), 예외주차, 설정, 학년도 주일 목록. 장기결석은 최근 주일까지 넣어 센다.
 function getAdminData(token) {
   requireAdmin_(token);
@@ -1262,7 +1275,7 @@ function getAdminData(token) {
     시작주일: settings.시작주일,
     기준: { 장기결석: settings.장기결석기준, 등반: settings.등반기준 },
     defaultSunday: sunday,
-    sundays: sundaysBetween(settings.시작주일, sunday),
+    sundays: adminSundays_(settings.시작주일, sunday),
     upcomingSundays: sundaysBetween(addWeeks(sunday, 1), addWeeks(sunday, 26)),
     classes: sortedClasses_(),
     people: marked.map(function (s) {
@@ -1288,12 +1301,13 @@ function adminAddPerson(token, person, dateKey) {
       구분: person.구분, 이름: cleanName_(person.이름), 학년: personGrade_(person.구분, cls, person.학년),
       반: cls.반, 뺀주일: '', 등록일: dateKey,
     };
+    // 변경이력을 먼저 쓴다. 중간에 멈춰도 쓰이지 않은 이력은 소속을 바꾸지 않는다.
+    adminHistory_(row, '등록', '', cls.반, dateKey);
     appendRows_('학생', [row]);
     if (row.구분 === TEACHER_KIND) {
       var classRow = readTable_('반').find(function (c) { return c.반 === cls.반; });
       updateRows_('반', [Object.assign({}, classRow, { 담당교사: row.이름 })]);
     }
-    adminHistory_(row, '등록', '', cls.반, dateKey);
     return { 학생ID: row.학생ID };
   });
 }
@@ -1313,9 +1327,10 @@ function adminMovePerson(token, id, classKey, dateKey) {
       stamp: nowStamp_(),
     });
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
+    // 변경이력을 먼저 쓴다. 학생 표를 먼저 고치고 멈추면 지난 주 소속이 바뀌어 보인다.
+    appendRows_('변경이력', [plan.history]);
     updateRows_('학생', [plan.student]);
     if (plan.classUpdates.length) updateRows_('반', plan.classUpdates);
-    appendRows_('변경이력', [plan.history]);
     return { 학생ID: id };
   });
 }
@@ -1326,8 +1341,8 @@ function adminRemovePerson(token, id, dateKey) {
     var person = findPerson_(id);
     if (person.뺀주일) throw new Error('이미 명단에서 빠져 있어요');
     requireAfterLastChange_(person, dateKey);
-    updateRows_('학생', [Object.assign({}, person, { 뺀주일: dateKey })]);
     adminHistory_(person, '빼기', '', '', dateKey);
+    updateRows_('학생', [Object.assign({}, person, { 뺀주일: dateKey })]);
     return { 학생ID: id };
   });
 }
@@ -1338,8 +1353,8 @@ function adminRestorePerson(token, id, dateKey) {
     var person = findPerson_(id);
     if (!person.뺀주일) throw new Error('명단에 있는 사람이에요');
     requireAfterLastChange_(person, dateKey);
-    updateRows_('학생', [Object.assign({}, person, { 뺀주일: '' })]);
     adminHistory_(person, '다시넣기', '', '', dateKey);
+    updateRows_('학생', [Object.assign({}, person, { 뺀주일: '' })]);
     return { 학생ID: id };
   });
 }
@@ -1351,8 +1366,8 @@ function adminRenamePerson(token, id, name) {
     if (clean.length < 1 || clean.length > NAME_MAX) throw new Error('이름을 1~20글자로 넣어 주세요');
     var person = findPerson_(id);
     if (person.이름 === clean) return { 학생ID: id, 이름: clean };
-    updateRows_('학생', [Object.assign({}, person, { 이름: clean })]);
     adminHistory_(Object.assign({}, person, { 이름: clean }), '이름고치기', person.이름, clean, defaultSunday(todayKey_()));
+    updateRows_('학생', [Object.assign({}, person, { 이름: clean })]);
     return { 학생ID: id, 이름: clean };
   });
 }

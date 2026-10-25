@@ -110,7 +110,7 @@ function sundayOptions(data) {
 
 function sundayField(data) {
   return '<select class="dialog-input" data-field="date" aria-label="적용 주일">' +
-    optionsHtml(sundayOptions(data), data.defaultSunday) + '</select>';
+    optionsHtml(sundayOptions(data), data.sundays.indexOf(data.defaultSunday) < 0 ? data.sundays[0] : data.defaultSunday) + '</select>';
 }
 
 // ── 명단 교체 ──
