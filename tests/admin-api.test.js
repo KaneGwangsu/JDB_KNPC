@@ -5,7 +5,7 @@ const d = plain(load(['src/Rules.gs', 'src/TestData.gs']).buildTestData('2026-10
 const W8 = '2026-10-18';
 
 function fresh() {
-  const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'src/Admin.gs', 'dev/fake-data.js']);
+  const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'src/AdminApi.gs', 'dev/fake-data.js']);
   ctx.DB_BACKEND = ctx.createFakeBackend({}, { today: '2026-10-24', now: '2026-10-24 15:00', secrets: { ADMIN_PASSWORD: 'pw1234' } });
   ctx.loadTestData_();
   return ctx;

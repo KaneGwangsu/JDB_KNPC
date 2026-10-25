@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
 
 function fresh(opts) {
-  const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'src/Admin.gs', 'dev/fake-data.js']);
+  const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'src/AdminApi.gs', 'dev/fake-data.js']);
   ctx.DB_BACKEND = ctx.createFakeBackend({}, Object.assign({ today: '2026-10-24', now: '2026-10-24 15:00', secrets: { ADMIN_PASSWORD: 'pw1234' } }, opts));
   ctx.loadTestData_();
   return ctx;

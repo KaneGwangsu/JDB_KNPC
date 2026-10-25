@@ -1192,7 +1192,7 @@ function getAbsenceReasons(token) {
   return buildAbsenceReasons(readTable_('학생'), readTable_('출석'), readSettings_().시작주일);
 }
 
-// ═══ Admin.gs ═══
+// ═══ AdminApi.gs ═══
 // 관리자 화면(?page=admin)이 부르는 서버 함수. 모두 맨 먼저 관리자 열쇠를 확인한다.
 // 쓰기는 잠금 안에서 표를 새로 읽어 하고, 대시보드 기억은 잠금이 끝난 뒤에 지운다.
 // 판단 규칙(이동 계획, 사람 검사)은 Rules.gs에 두고 여기서는 읽고 쓰기만 한다.
