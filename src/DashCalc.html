@@ -1,0 +1,141 @@
+<script>
+// 대시보드 계산. 서버가 보낸 데이터(getDashboardData)만 받는 순수 함수. 화면과 Node 테스트가 함께 읽는다.
+// 사람 한 줄의 주일 날짜 칸은 출석 1, 결석 0이고, 칸이 없으면 미입력이다.
+// 숫자 규칙은 설계 문서(2026-10-25) 7장과 같다. 서버 함수와 이름이 겹치지 않게 모두 dc로 시작한다.
+
+var DC_ACTIVE = ['재적', '장기결석'];
+
+function dcHas_(person, week) {
+  return Object.prototype.hasOwnProperty.call(person, week);
+}
+
+// 그 주일의 소속. moves에서 그 주보다 늦지 않은 마지막 것. 소속이 없으면 null.
+function dcMemberAt(person, week) {
+  var found = null;
+  (person.moves || []).forEach(function (m) { if (m.from <= week) found = m; });
+  return found && found.cls ? { cls: found.cls, status: found.status } : null;
+}
+
+// 그 주일 기록이 저장된 반. 반을 옮긴 사람만 clsAt이 있다.
+function dcClassAt(person, week) {
+  return person.clsAt && person.clsAt[week] ? person.clsAt[week] : person.cls;
+}
+
+function dcIsExcluded(data, week) {
+  for (var i = 0; i < data.excluded.length; i++) {
+    if (data.excluded[i].week === week) return data.excluded[i].reason;
+  }
+  return null;
+}
+
+function dcActiveAt_(person, week) {
+  var m = dcMemberAt(person, week);
+  return m && DC_ACTIVE.indexOf(m.status) >= 0 ? m : null;
+}
+
+// 칸 하나: o 출석, x 결석, - 미입력(그 주 소속인데 기록 없음), null 소속 아님.
+function dcCell(data, person, week) {
+  var excluded = dcIsExcluded(data, week) !== null;
+  if (dcHas_(person, week)) return { state: person[week] === 1 ? 'o' : 'x', excluded: excluded };
+  return { state: dcActiveAt_(person, week) ? '-' : null, excluded: excluded };
+}
+
+// 기간 줄. quick: 10w(최근 10주) / 26w(최근 6개월) / year(학년도 전체) / null(직접). 학년도 밖은 data.weeks에 없다.
+function dcRange(data, sel) {
+  var weeks = data.weeks;
+  var quick = sel.quick || null;
+  if (!quick && (!sel.start || !sel.end)) quick = '10w';
+  if (quick === '10w') return { weeks: weeks.slice(-10), quick: quick };
+  if (quick === '26w') return { weeks: weeks.slice(-26), quick: quick };
+  if (quick === 'year') return { weeks: weeks.slice(), quick: quick };
+  var start = sel.start < sel.end ? sel.start : sel.end;
+  var end = sel.start < sel.end ? sel.end : sel.start;
+  return { weeks: weeks.filter(function (w) { return w >= start && w <= end; }), quick: null };
+}
+
+// 주차 번호. 학년도 시작주일이 1주차.
+function dcWeekNo(data, week) {
+  return data.weeks.indexOf(week) + 1;
+}
+
+function dcStudentGrades_(data) {
+  var grades = [];
+  data.classes.forEach(function (c) {
+    if (c.kind === '학생' && c.grade !== null && grades.indexOf(c.grade) < 0) grades.push(c.grade);
+  });
+  return grades.sort();
+}
+
+// 그래프 보기 필터 목록
+function dcGroups(data) {
+  var groups = [
+    { id: 'students', label: '전체 학생', kind: 'all' },
+    { id: 'teachers', label: '전체 담임교사', kind: 'all' },
+    { id: 'admin', label: '행정팀', kind: 'all' },
+  ];
+  dcStudentGrades_(data).forEach(function (g) { groups.push({ id: 'g' + g, label: g + '학년 전체', kind: 'grade' }); });
+  data.classes.forEach(function (c) {
+    if (c.kind === '학생') groups.push({ id: 'c:' + c.key, label: c.key, kind: 'class' });
+  });
+  return groups;
+}
+
+// 묶음 → 사람 구분과 반 목록. classes가 null이면 모든 반.
+function dcGroupDef_(data, groupId) {
+  var keysOf = function (test) {
+    var set = {};
+    data.classes.forEach(function (c) { if (test(c)) set[c.key] = true; });
+    return set;
+  };
+  if (groupId === 'teachers') return { role: '담임교사', classes: null };
+  if (groupId === 'admin') return { role: '행정교사', classes: keysOf(function (c) { return c.kind === '행정교사'; }) };
+  if (/^g\d+$/.test(groupId)) {
+    var grade = Number(groupId.slice(1));
+    return { role: '학생', classes: keysOf(function (c) { return c.kind === '학생' && c.grade === grade; }) };
+  }
+  if (groupId.indexOf('c:') === 0) {
+    var one = {};
+    one[groupId.slice(2)] = true;
+    return { role: '학생', classes: one };
+  }
+  return { role: '학생', classes: keysOf(function (c) { return c.kind === '학생'; }) };
+}
+
+// 주마다 출석·결석·미입력·재적 인원. 재적 = 그 주 그 묶음 소속(재적·장기결석) + 그날 그 묶음 반에 기록이 있는 사람.
+// 반은 기록에 저장된 그날의 반으로 센다.
+function dcWeeklyCounts(data, groupId, weeks) {
+  var def = dcGroupDef_(data, groupId);
+  var inSet = function (cls) { return def.classes === null || def.classes[cls] === true; };
+  var people = data.roster.filter(function (p) { return p.role === def.role; });
+  return weeks.map(function (week) {
+    var row = { week: week, present: 0, absent: 0, pending: 0, enrolled: 0, excluded: dcIsExcluded(data, week) };
+    people.forEach(function (p) {
+      var recorded = dcHas_(p, week) && inSet(dcClassAt(p, week));
+      var m = dcActiveAt_(p, week);
+      if (!recorded && !(m && inSet(m.cls))) return;
+      row.enrolled += 1;
+      if (recorded && p[week] === 1) row.present += 1;
+      else if (recorded) row.absent += 1;
+    });
+    row.pending = Math.max(0, row.enrolled - row.present - row.absent);
+    return row;
+  });
+}
+
+// 그 달 집계 제외가 아닌 주일들의 출석 인원 평균 (소수 첫째 자리)
+function dcMonthlyAverages(rows) {
+  var byMonth = {};
+  var months = [];
+  rows.forEach(function (r) {
+    if (r.excluded !== null) return;
+    var month = r.week.slice(0, 7);
+    if (!byMonth[month]) { byMonth[month] = []; months.push(month); }
+    byMonth[month].push(r.present);
+  });
+  return months.sort().map(function (month) {
+    var list = byMonth[month];
+    var sum = list.reduce(function (n, v) { return n + v; }, 0);
+    return { month: month, average: Math.round(sum / list.length * 10) / 10, weeks: list.length };
+  });
+}
+</script>
