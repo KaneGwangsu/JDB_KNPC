@@ -123,7 +123,7 @@ function buildTestData(endSunday, weeks, seed) {
         return;
       }
       if (wi === last && (s.반 === cases.emptyClass || skipLast[s.학생ID])) return;
-      var present = rand() < 0.85;
+      var present = rand() < (s.구분 === TEACHER_KIND ? 0.9 : 0.85);
       var reason = present ? '' : pick(TEST_REASONS);
       if (s.학생ID === cases.specialReason.학생ID && date === cases.specialReason.날짜) {
         present = false;

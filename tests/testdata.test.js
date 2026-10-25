@@ -57,3 +57,12 @@ test('같은 시드면 같은 결과', () => {
   assert.deepEqual(plain(R.buildTestData('2026-10-18', 8, 20261024)), d);
   assert.throws(() => R.buildTestData('2026-10-18', 7, 1), /8주 이상/);
 });
+test('담임교사 26명과 출석 기록', () => {
+  const t = d.students.filter(s => s.구분 === '담임교사');
+  assert.equal(t.length, 26);
+  assert.ok(t.every(s => /^H\d{4}$/.test(s.학생ID)));
+  const rec = d.attendance.filter(a => a.구분 === '담임교사');
+  const rate = rec.filter(a => a.상태 === '출석').length / rec.length;
+  assert.ok(rate >= 0.88 && rate < 0.98, rate);   // 담임은 학생(85%)보다 자주 출석한다
+  assert.equal(d.attendance.filter(a => a.반 === d.cases.emptyClass && a.날짜 === W[7]).length, 0);
+});

@@ -50,3 +50,8 @@ test('정해진 문구', () => {
   assert.equal(V.pendingMessage(2), '2명이 아직 미입력이에요. 결석으로 저장할까요?');
   assert.equal(V.excludedMessage('여름수련회'), '이 주는 집계 제외 주예요 (여름수련회). 입력은 할 수 있어요.');
 });
+test('memberTag', () => {
+  assert.equal(V.memberTag(Object.assign(m('H1', ''), { 구분: '담임교사' })), '담임');
+  assert.equal(V.memberTag(m('S1', '', '', true)), '장기결석');
+  assert.equal(V.memberTag(m('S1', '')), '');
+});

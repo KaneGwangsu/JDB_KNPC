@@ -53,6 +53,11 @@ function countStatuses(members) {
   return counts;
 }
 
+function memberTag(m) {
+  if (m.구분 === '담임교사') return '담임';
+  return m.장기결석 ? '장기결석' : '';
+}
+
 function pendingCount(members) {
   return members.filter(function (m) { return m.상태 === '' && !m.장기결석; }).length;
 }
@@ -141,9 +146,10 @@ var AttendanceView = (function () {
       var on = m.상태 === status;
       return '<button type="button" class="btn toggle ' + kind + (on ? ' on' : '') + '" data-act="' + status + '" aria-pressed="' + on + '">' + status + '</button>';
     };
+    var tag = memberTag(m);
     return '<li class="student' + stateClass + '" data-id="' + esc(m.학생ID) + '">' +
       '<div class="student-row"><div class="student-name">' + esc(m.표시이름) +
-      (m.장기결석 ? '<span class="student-tag">(장기결석)</span>' : '') + '</div>' +
+      (tag ? '<span class="student-tag' + (tag === '담임' ? ' tag-teacher' : '') + '">' + (tag === '담임' ? tag : '(' + tag + ')') + '</span>' : '') + '</div>' +
       toggle('출석', 'present') + toggle('결석', 'absent') + '</div>' +
       (m.상태 === '결석'
         ? '<input class="reason" type="text" maxlength="100" placeholder="사유(선택)" data-act="reason" value="' + esc(m.사유) +

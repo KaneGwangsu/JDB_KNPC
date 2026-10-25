@@ -73,3 +73,11 @@ test('날짜 형식 셀로 적힌 집계 제외 주도 알아본다', () => {
   ctx.DB_BACKEND.tables['집계제외주'].push({ 날짜: new Date(2026, 9, 11), 사유: '추석' });
   assert.equal(ctx.getClassSheet('1학년 1반', '2026-10-11').excluded, '추석');
 });
+test('getClassSheet: 담임이 맨 위에 있고 담임교사로 저장된다', () => {
+  const ctx = fresh();
+  const C = d.cases.emptyClass;
+  const ms = plain(ctx.getClassSheet(C, W8)).members;
+  assert.equal(ms[0].구분, '담임교사');
+  ctx.saveClassSheet(C, W8, ms.map(x => ({ 학생ID: x.학생ID, 상태: '출석', 사유: '' })));
+  assert.equal(rowsOf(ctx, C, W8).find(r => r.학생ID === ms[0].학생ID).구분, '담임교사');
+});
