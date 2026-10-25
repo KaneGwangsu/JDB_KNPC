@@ -5,6 +5,7 @@
 //   ?fail=saveClassSheet   그 함수가 연결 끊김으로 실패
 //   ?busy=1                다른 선생님이 저장 중 (잠금 대기 초과)
 //   ?reset=1               저장한 내용을 버리고 테스트 데이터로 새로 시작
+//   ?nod3=1                그래프 도구(d3)를 못 불러온 것처럼
 (function () {
   var STORE_KEY = 'preview.db';
   var params = new URLSearchParams(location.search);
@@ -30,6 +31,7 @@
   persist();
   DB_BACKEND.lockBusy = params.get('busy') === '1';
   var failName = params.get('fail');
+  window.PREVIEW_NO_D3 = params.get('nod3') === '1';
 
   function makeRunner(onSuccess, onFailure) {
     return new Proxy({}, {
