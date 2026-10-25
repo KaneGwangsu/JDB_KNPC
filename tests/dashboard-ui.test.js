@@ -17,7 +17,8 @@ test('summaryLine', () => {
   const s = plain(V.summaryLine(makeData()));
   assert.equal(s.week, '10/18');
   assert.ok(s.enrolled > 170 && s.present < s.enrolled);
-  assert.ok(s.streaks >= 1);
+  assert.ok(s.longAbsent >= 2);
+  assert.equal(s.threshold, 4);
   assert.equal(s.excluded, null);
 });
 test('탭 목록', () => {
@@ -30,6 +31,7 @@ test('cellHtml', () => {
   assert.equal(V.cellHtml({ state: 'x' }, false), '<span class="dash-badge is-x" aria-label="결석">결</span>');
   assert.match(V.cellHtml({ state: '-' }, false), /–/);
   assert.equal(V.cellHtml({ state: null }, false), '');
+  assert.equal(V.cellHtml({ state: 'o', exception: true }, false), '<span class="dash-badge is-o is-exception" aria-label="출석(예외인정)"><small>예외</small></span>');
 });
 test('countLabel, rateLabel, streakRow', () => {
   assert.equal(V.countLabel({ present: 3, total: 6 }), '3/6');
@@ -55,9 +57,9 @@ test('applyReasonsError', () => {
 });
 test('summaryLine은 설정의 장기결석 기준을 쓴다', () => {
   const data = makeData();
-  assert.equal(V.summaryLine(data).threshold, 3);
-  data.기준.장기결석 = 4;
   assert.equal(V.summaryLine(data).threshold, 4);
+  data.기준.장기결석 = 3;
+  assert.equal(V.summaryLine(data).threshold, 3);
 });
 test('rosterViewMemo는 같은 데이터·보기·기간이면 다시 계산하지 않는다', () => {
   const data = makeData();
@@ -65,4 +67,10 @@ test('rosterViewMemo는 같은 데이터·보기·기간이면 다시 계산하�
   assert.equal(V.rosterViewMemo(data, 'all', data.weeks.slice()), a);
   assert.notEqual(V.rosterViewMemo(data, 'all', data.weeks.slice(-3)), a);
   assert.notEqual(V.rosterViewMemo(makeData(), 'all', data.weeks), a);
+});
+test('emptyWeeksMessage: 새 학년도가 아직 안 시작했는지 가린다', () => {
+  assert.equal(V.emptyWeeksMessage({ 시작주일: '2027-03-07', 최근주일: '2026-10-25' }), '새 학년도는 3월 7일 주일부터 시작해요');
+  assert.equal(V.emptyWeeksMessage({ 시작주일: '', 최근주일: '2026-10-25' }), '설정 탭에서 시작주일을 확인해 주세요');
+  assert.equal(V.emptyWeeksMessage({ 시작주일: '2027-03-08', 최근주일: '2026-10-25' }), '설정 탭에서 시작주일을 확인해 주세요');
+  assert.equal(V.emptyWeeksMessage({ 시작주일: '2026-10-04', 최근주일: '2026-10-25' }), '설정 탭에서 시작주일을 확인해 주세요');
 });

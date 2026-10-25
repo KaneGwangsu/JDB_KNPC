@@ -319,6 +319,10 @@
   .dash-badge.is-o::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--dash-ok) 45%, var(--dash-panel)); }
   .dash-badge.is-x { background: color-mix(in srgb, var(--dash-bad) 10%, var(--dash-panel)); color: color-mix(in srgb, var(--dash-bad) 70%, var(--dash-muted)); }
   .dash-badge.is-pending { color: var(--dash-muted); }
+  .dash-badge.is-exception { width: auto; min-width: 26px; padding: 0 3px; }
+  .dash-badge.is-exception small, .dash-strip .dash-badge small { font-size: 10px; margin-left: 2px; color: var(--dash-ok); }
+  .dash-admin { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  a.dash-link { display: inline-flex; align-items: center; }
   .dash-badge.has-reason::after { content: ""; position: absolute; bottom: 2px; right: 4px; width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .7; }
   .dash-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
   .dash-strip { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 12px; }

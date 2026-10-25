@@ -7,7 +7,7 @@ const person = id => data.roster.find(p => p.id === id);
 
 test('머리 정보', () => {
   assert.deepEqual([data.학년도, data.시작주일, data.최근주일, data.기준시각], ['2026', '2026-08-30', '2026-10-18', '2026-10-24 15:00']);
-  assert.deepEqual(data.기준, { 장기결석: 3, 등반: 3 });
+  assert.deepEqual(data.기준, { 장기결석: 4, 등반: 3 });
   assert.equal(data.weeks.length, 8);
   assert.deepEqual(data.excluded, [{ week: '2026-10-04', reason: '테스트 수련회' }]);
   assert.deepEqual(data.classes[0], { key: '1학년 1반', grade: 1, name: '1반', teacher: d.classes[0].담당교사, kind: '학생', order: 1 });

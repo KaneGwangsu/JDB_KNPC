@@ -14,15 +14,15 @@ test('dcMemberAt, dcClassAt, dcCell', () => {
   assert.equal(C.dcClassAt(m, '2026-09-13'), '1학년 2반');
   assert.equal(C.dcClassAt(m, '2026-09-20'), '1학년 3반');
   const s = P(d.cases.streak);
-  assert.deepEqual(plain(C.dcCell(data, s, '2026-09-27')), { state: '-', excluded: false });
-  assert.deepEqual(plain(C.dcCell(data, s, '2026-10-04')), { state: 'x', excluded: true });
-  assert.deepEqual(plain(C.dcCell(data, s, '2026-08-30')), { state: 'o', excluded: false });
+  assert.deepEqual(plain(C.dcCell(data, s, '2026-09-27')), { state: '-', excluded: false, exception: false });
+  assert.deepEqual(plain(C.dcCell(data, s, '2026-10-04')), { state: 'x', excluded: true, exception: false });
+  assert.deepEqual(plain(C.dcCell(data, s, '2026-08-30')), { state: 'o', excluded: false, exception: false });
   assert.equal(C.dcIsExcluded(data, '2026-10-04'), '테스트 수련회');
   assert.equal(C.dcIsExcluded(data, '2026-10-11'), null);
 });
 test('dcCell: 소속이 아니고 기록도 없으면 null', () => {
   const gone = Object.assign({}, P(d.cases.streak), { moves: [{ from: '2026-08-30', cls: '' }] });
-  assert.deepEqual(plain(C.dcCell(data, gone, '2026-09-27')), { state: null, excluded: false });
+  assert.deepEqual(plain(C.dcCell(data, gone, '2026-09-27')), { state: null, excluded: false, exception: false });
 });
 test('dcRange', () => {
   assert.equal(C.dcRange(data, { quick: '10w' }).weeks.length, 8);
@@ -59,6 +59,12 @@ test('dcWeeklyCounts: 반 이동 학생은 그 주 소속 반에서 센다', () 
   const before = plain(C.dcWeeklyCounts(data, 'c:1학년 2반', ['2026-09-13']))[0];
   const after = plain(C.dcWeeklyCounts(data, 'c:1학년 2반', ['2026-09-20']))[0];
   assert.equal(before.enrolled - after.enrolled, 1);
+});
+test('dcWeeklyCounts: 명단에서 뺀 사람은 뺀 주일부터 재적에서 빠진다', () => {
+  const key = 'c:' + P(d.cases.removed).cls;
+  const w5 = plain(C.dcWeeklyCounts(data, key, ['2026-10-04']))[0];
+  const w6 = plain(C.dcWeeklyCounts(data, key, ['2026-10-11']))[0];
+  assert.equal(w5.enrolled - w6.enrolled, 1);
 });
 test('dcMonthlyAverages는 제외 주를 뺀다', () => {
   const rows = [{ week: '2026-09-27', present: 150, excluded: null }, { week: '2026-10-04', present: 40, excluded: '수련회' }, { week: '2026-10-11', present: 148, excluded: null }, { week: '2026-10-18', present: 141, excluded: null }];

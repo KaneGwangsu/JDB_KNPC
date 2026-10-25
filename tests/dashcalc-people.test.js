@@ -15,28 +15,60 @@ test('dcCount와 dcRate는 미입력·제외 주를 뺀다', () => {
 });
 test('dcMonths와 dcRateTable', () => {
   assert.deepEqual(plain(C.dcMonths(data.weeks)), ['2026-10', '2026-09', '2026-08']);
-  const rows = plain(C.dcRateTable(data, { role: '학생', classKey: '2학년 1반', months: ['2026-10', '2026-09'], includeInactive: false }));
+  const rows = plain(C.dcRateTable(data, { role: '학생', classKey: '2학년 1반', months: ['2026-10', '2026-09'], includeRemoved: false }));
   const r = rows.find(x => x.person.id === d.cases.streak);
   assert.deepEqual([r.year, r.months], [50, [0, 67]]);
-  assert.equal(plain(C.dcRateTable(data, { role: '행정교사', classKey: '', months: [], includeInactive: false })).length, 10);
-  assert.equal(plain(C.dcRateTable(data, { role: '담임교사', classKey: '', months: [], includeInactive: false })).length, 26);
+  assert.equal(plain(C.dcRateTable(data, { role: '행정교사', classKey: '', months: [], includeRemoved: false })).length, 10);
+  assert.equal(plain(C.dcRateTable(data, { role: '담임교사', classKey: '', months: [], includeRemoved: false })).length, 26);
   assert.ok(plain(C.dcRateTable(data, { role: '학생', classKey: '1학년', months: [] })).every(x => x.person.cls.startsWith('1학년 ')));
 });
 test('dcRateTable: 명단에서 뺀 사람은 포함할 때만', () => {
   const gone = JSON.parse(JSON.stringify(data));
   gone.roster.find(p => p.id === d.cases.streak).removed = '2026-10-11';
   const opt = { role: '학생', classKey: '2학년 1반', months: [] };
-  assert.ok(!plain(C.dcRateTable(gone, Object.assign({ includeInactive: false }, opt))).some(x => x.person.id === d.cases.streak));
-  assert.ok(plain(C.dcRateTable(gone, Object.assign({ includeInactive: true }, opt))).some(x => x.person.id === d.cases.streak));
+  assert.ok(!plain(C.dcRateTable(gone, Object.assign({ includeRemoved: false }, opt))).some(x => x.person.id === d.cases.streak));
+  assert.ok(plain(C.dcRateTable(gone, Object.assign({ includeRemoved: true }, opt))).some(x => x.person.id === d.cases.streak));
 });
-test('dcStreaks: 미입력·제외 주 건너뛰고', () => {
+test('dcStreaks: 기준 4주, 미입력·제외 주 건너뛰고', () => {
   const list = plain(C.dcStreaks(data));
-  const s = list.find(x => x.person.id === d.cases.streak);
-  // 10/18 결, 10/11 결, 10/04 제외(건너뜀), 9/27 미입력(건너뜀), 9/20 결, 9/13 출석에서 멈춤
-  assert.deepEqual([s.streak, s.fromWeek, s.toWeek, s.fromNo, s.toNo, s.lastPresent], [3, '2026-09-20', '2026-10-18', 4, 8, '2026-09-13']);
-  assert.equal(s.classLabel, '2학년 1반');
+  assert.deepEqual(list.map(x => x.person.id).sort(), [d.cases.longAbsent, d.cases.promoteYes].sort());
+  assert.ok(!list.some(x => x.person.id === d.cases.streak));
+  const s = list.find(x => x.person.id === d.cases.promoteYes);
+  assert.equal(s.streak, 4);
+  assert.equal(list.find(x => x.person.id === d.cases.longAbsent).streak, 5);
   assert.ok(list.every(x => x.person.role === '학생'));
   assert.ok(list.every((x, i) => i === 0 || list[i - 1].streak >= x.streak));
+  // 기준을 3으로 낮추면 건너뛰기 사례(10/18 결, 10/11 결, 10/4 제외, 9/27 미입력, 9/20 결, 9/13 출석)가 들어온다.
+  const low = JSON.parse(JSON.stringify(data));
+  low.기준.장기결석 = 3;
+  const t = plain(C.dcStreaks(low)).find(x => x.person.id === d.cases.streak);
+  assert.deepEqual([t.streak, t.fromWeek, t.toWeek, t.fromNo, t.toNo, t.lastPresent, t.classLabel], [3, '2026-09-20', '2026-10-18', 4, 8, '2026-09-13', '2학년 1반']);
+});
+test('dcLongAbsentIds', () => {
+  assert.deepEqual(plain(C.dcLongAbsentIds(data)), { [d.cases.longAbsent]: true, [d.cases.promoteYes]: true });
+});
+test('dcStreaks: 명단에서 뺀 사람은 제외', () => {
+  const gone = JSON.parse(JSON.stringify(data));
+  gone.roster.find(p => p.id === d.cases.longAbsent).removed = '2026-10-18';
+  assert.ok(!plain(C.dcStreaks(gone)).some(x => x.person.id === d.cases.longAbsent));
+});
+test('예외인정 칸은 출석으로 세고 연속 결석을 끊는다', () => {
+  const ex = JSON.parse(JSON.stringify(data));
+  const p = ex.roster.find(x => x.id === d.cases.longAbsent);
+  const last = ex.weeks[ex.weeks.length - 1];
+  const before = plain(C.dcCount(ex, p, ex.weeks));
+  p[last] = 1;
+  p.exceptions = [last];
+  assert.deepEqual(plain(C.dcCell(ex, p, last)), { state: 'o', excluded: false, exception: true });
+  assert.equal(C.dcIsException(p, last), true);
+  assert.equal(C.dcIsException(p, ex.weeks[0]), false);
+  assert.equal(C.dcCount(ex, p, ex.weeks).present, before.present + 1);
+  assert.ok(!plain(C.dcStreaks(ex)).some(x => x.person.id === d.cases.longAbsent));
+  const shown = plain(C.dcPersonDetail(ex, p.id, ex.weeks, C.dcReasonMap([{ person: p.id, week: last, reason: '병원' }])));
+  assert.ok(!shown.absences.some(a => a.week === last));
+  assert.deepEqual(shown.exceptions, [{ week: last, weekNo: ex.weeks.length, reason: '병원' }]);
+  assert.equal(shown.strip[shown.strip.length - 1].exception, true);
+  assert.equal(plain(C.dcPersonDetail(ex, p.id, ex.weeks, null)).exceptions[0].reason, null);
 });
 test('dcPromotions는 제외 주 출석을 세지 않는다', () => {
   const list = plain(C.dcPromotions(data));
@@ -68,7 +100,10 @@ test('dcRosterView: 반 카드 순서와 이동 학생', () => {
   const now = plain(C.dcRosterView(data, '1학년 3반', data.weeks))[0].rows.find(r => r.person.id === d.cases.moved);
   assert.ok(now.cells.slice(0, 3).every(c => c.state === null));
   const hot = plain(C.dcRosterView(data, '2학년 1반', data.weeks))[0].rows.find(r => r.person.id === d.cases.streak);
-  assert.equal(hot.hot, true);
+  assert.equal(hot.hot, false);
+  const la = plain(C.dcRosterView(data, '1학년 4반', data.weeks))[0].rows;
+  assert.equal(la[la.length - 1].person.id, d.cases.longAbsent);
+  assert.equal(la[la.length - 1].hot, true);
   const all = plain(C.dcRosterView(data, 'all', data.weeks));
   assert.deepEqual(all.slice(0, 2).map(c => c.id), ['teachers', 'admin']);
   assert.deepEqual([all[0].withClass, all[0].rows.length, all[1].rows.length], [true, 26, 10]);

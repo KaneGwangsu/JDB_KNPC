@@ -26,11 +26,23 @@ function dcIsExcluded(data, week) {
   return null;
 }
 
-// 칸 하나: o 출석, x 결석, - 미입력(그 주 소속인데 기록 없음), null 소속 아님.
+// 예외인정 받은 주일인가 (그 칸은 출석 1로 들어 있다)
+function dcIsException(person, week) {
+  return (person.exceptions || []).indexOf(week) >= 0;
+}
+
+// 명단에서 뺀 사람인가. 빼는 주일이 최근 주일 뒤면 아직 명단에 있는 것이다.
+function dcIsRemoved_(data, person) {
+  return !!person.removed && person.removed <= data.최근주일;
+}
+
+// 칸 하나: o 출석, x 결석, - 미입력(그 주 소속인데 기록 없음), null 소속 아님. exception은 예외인정 출석.
 function dcCell(data, person, week) {
   var excluded = dcIsExcluded(data, week) !== null;
-  if (dcHas_(person, week)) return { state: person[week] === 1 ? 'o' : 'x', excluded: excluded };
-  return { state: dcMemberAt(person, week) !== null ? '-' : null, excluded: excluded };
+  if (dcHas_(person, week)) {
+    return { state: person[week] === 1 ? 'o' : 'x', excluded: excluded, exception: person[week] === 1 && dcIsException(person, week) };
+  }
+  return { state: dcMemberAt(person, week) !== null ? '-' : null, excluded: excluded, exception: false };
 }
 
 // 기간 줄. quick: 10w(최근 10주) / 26w(최근 6개월) / year(학년도 전체) / null(직접). 학년도 밖은 data.weeks에 없다.
@@ -182,7 +194,7 @@ function dcRateTable(data, opt) {
   return data.roster
     .filter(function (p) {
       if (p.role !== opt.role) return false;
-      if (!opt.includeInactive && p.removed) return false;
+      if (!opt.includeRemoved && dcIsRemoved_(data, p)) return false;
       if (grade !== null) return gradeOf[p.cls] === grade;
       return !key || p.cls === key;
     })
@@ -209,11 +221,11 @@ function dcByGrade_(a, b) {
   return ga - gb;
 }
 
-// 연속 결석 기준 이상인 명단 속 학생. 최근 주일부터 거꾸로 세며 집계 제외 주와 미입력 주는 건너뛴다.
+// 장기결석(연속 결석이 data.기준.장기결석 이상)인 명단 속 학생. 예외인정은 출석이라 연속이 끊긴다. 최근 주일부터 거꾸로 세며 집계 제외 주와 미입력 주는 건너뛴다.
 function dcStreaks(data) {
   var out = [];
   data.roster.forEach(function (p) {
-    if (p.role !== '학생' || p.removed) return;
+    if (p.role !== '학생' || dcIsRemoved_(data, p)) return;
     var streak = 0;
     var fromWeek = '';
     var toWeek = '';
@@ -235,16 +247,18 @@ function dcStreaks(data) {
   return out.sort(function (a, b) { return (b.streak - a.streak) || dcByGrade_(a, b) || dcText_(a.person.display, b.person.display); });
 }
 
-// 장기결석 목록. 학생 상태가 없어져 비워 둔다 (자동 판정으로 바꾸는 것은 Task 8).
-function dcLongAbsent(data) {
-  return [];
+// 장기결석인 학생 ID 모음 { 학생ID: true }
+function dcLongAbsentIds(data) {
+  var ids = {};
+  dcStreaks(data).forEach(function (s) { ids[s.person.id] = true; });
+  return ids;
 }
 
 // 지금 새친구반인 학생 중 새친구반으로 출석한 횟수(집계 제외 주 뺌)가 등반 기준 이상인 사람
 function dcPromotions(data) {
   var out = [];
   data.roster.forEach(function (p) {
-    if (p.role !== '학생' || p.cls !== '새친구반' || p.removed) return;
+    if (p.role !== '학생' || p.cls !== '새친구반' || dcIsRemoved_(data, p)) return;
     var count = data.weeks.filter(function (w) {
       return p[w] === 1 && dcClassAt(p, w) === '새친구반' && dcIsExcluded(data, w) === null;
     }).length;
@@ -266,26 +280,28 @@ function dcPersonDetail(data, personId, weeks, reasonMap) {
   var c = dcCount(data, person, weeks);
   var strip = weeks.map(function (w) {
     var cell = dcCell(data, person, w);
-    return { week: w, state: cell.state, excluded: cell.excluded };
+    return { week: w, state: cell.state, excluded: cell.excluded, exception: cell.exception };
   });
-  var absences = weeks.filter(function (w) { return person[w] === 0; }).reverse().map(function (w) {
+  var exceptions = weeks.filter(function (w) { return dcIsException(person, w); }).reverse().map(function (w) {
     return { week: w, weekNo: dcWeekNo(data, w), reason: reasonMap ? (reasonMap[person.id + '_' + w] || '') : null };
   });
-  return { person: person, present: c.present, absent: c.total - c.present, strip: strip, absences: absences, reasonsShown: !!reasonMap };
+  var absences = weeks.filter(function (w) { return person[w] === 0 && !dcIsException(person, w); }).reverse().map(function (w) {
+    return { week: w, weekNo: dcWeekNo(data, w), reason: reasonMap ? (reasonMap[person.id + '_' + w] || '') : null };
+  });
+  return { person: person, present: c.present, absent: c.total - c.present, strip: strip, absences: absences, exceptions: exceptions, reasonsShown: !!reasonMap };
 }
 
 // 반별 출석부 표. view: all / teachers / admin / 반 key
 function dcRosterView(data, view, weeks) {
   var orderOf = dcClassOrder_(data);
-  var hot = {};
-  dcStreaks(data).forEach(function (s) { hot[s.person.id] = true; });
+  var hot = dcLongAbsentIds(data);
   var row = function (p, cells) {
     return { person: p, cells: cells, count: dcCount(data, p, weeks), hot: !!hot[p.id] };
   };
   var plainRows = function (people) {
     return people.map(function (p) { return row(p, weeks.map(function (w) { return dcCell(data, p, w); })); });
   };
-  var active = function (p) { return !p.removed; };
+  var active = function (p) { return !dcIsRemoved_(data, p); };
   var byName = function (a, b) { return dcText_(a.display, b.display) || dcText_(a.id, b.id); };
   var teachersCard = function () {
     var people = data.roster.filter(function (p) { return p.role === '담임교사' && active(p); })
@@ -302,6 +318,7 @@ function dcRosterView(data, view, weeks) {
       return weeks.some(function (w) { return dcHas_(p, w) && dcClassAt(p, w) === key; });
     }).sort(function (a, b) {
       return ((b.role === '담임교사') - (a.role === '담임교사')) ||
+        (!!hot[a.id] - !!hot[b.id]) ||
         byName(a, b);
     });
     // 그 주에 이 반 소속(기록이 있으면 기록의 반)일 때만 칸을 채운다.
@@ -309,7 +326,7 @@ function dcRosterView(data, view, weeks) {
       return row(p, weeks.map(function (w) {
         var cell = dcCell(data, p, w);
         var here = dcHas_(p, w) ? dcClassAt(p, w) === key : (dcMemberAt(p, w) || {}).cls === key;
-        return here ? cell : { state: null, excluded: cell.excluded };
+        return here ? cell : { state: null, excluded: cell.excluded, exception: false };
       }));
     });
     return { id: key, title: key, withClass: false, rows: rows };

@@ -42,13 +42,13 @@ function stampLabel(stamp) {
   return (hour < 12 ? '오전 ' : '오후 ') + h12 + ':' + minute + ' 기준';
 }
 
-// 맨 위 요약: 가장 최근 주일의 학생 출석 인원과 연속 결석 학생 수
+// 맨 위 요약: 가장 최근 주일의 학생 출석 인원과 장기결석 학생 수
 function summaryLine(data) {
   var week = data.weeks[data.weeks.length - 1];
   var row = dcWeeklyCounts(data, 'students', [week])[0];
   return {
     week: md(week), present: row.present, enrolled: row.enrolled,
-    streaks: dcStreaks(data).length, threshold: data.기준.장기결석, excluded: row.excluded,
+    longAbsent: dcStreaks(data).length, threshold: data.기준.장기결석, excluded: row.excluded,
   };
 }
 
@@ -63,7 +63,16 @@ var rosterViewMemo = (function () {
   };
 })();
 
+// 시작주일이 최근 주일보다 늦은 주일이면 새 학년도가 아직 안 시작한 것 (명단 교체 직후)
+function emptyWeeksMessage(data) {
+  var start = data.시작주일;
+  var isSunday = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(start || '') && new Date(start + 'T00:00:00Z').getUTCDay() === 0;
+  if (isSunday && start > data.최근주일) return '새 학년도는 ' + formatShortDate(start) + ' 주일부터 시작해요';
+  return '설정 탭에서 시작주일을 확인해 주세요';
+}
+
 function cellHtml(cell, hasReason) {
+  if (cell.state === 'o' && cell.exception) return '<span class="dash-badge is-o is-exception" aria-label="출석(예외인정)"><small>예외</small></span>';
   if (cell.state === 'o') return '<span class="dash-badge is-o" aria-label="출석"></span>';
   if (cell.state === 'x') return '<span class="dash-badge is-x' + (hasReason ? ' has-reason' : '') + '" aria-label="결석">결</span>';
   if (cell.state === '-') return '<span class="dash-badge is-pending" aria-label="미입력">–</span>';
@@ -112,7 +121,7 @@ var DashboardView = (function () {
       group: 'students',
       rosterView: store.get(DASH_VIEW_KEY) || 'all',
       rateRole: store.get(DASH_ROLE_KEY) || '학생',
-      rateClass: '', includeInactive: false, absenceGrade: 0, who: null, d3Failed: false,
+      rateClass: '', includeRemoved: false, absenceGrade: 0, who: null, d3Failed: false,
     };
   }
 
@@ -190,14 +199,15 @@ var DashboardView = (function () {
   function headHtml() {
     var on = !!adminKey.get();
     var html = '<header class="dash-head"><h1 class="dash-title">중등부 출석부</h1>' +
-      (on ? '<button type="button" class="dash-btn" data-act="logout">관리자 ✓ · 나가기</button>'
+      (on ? '<span class="dash-admin"><a class="dash-link" href="' + esc(pageUrl('admin')) + '">관리자 화면</a>' +
+            '<button type="button" class="dash-btn" data-act="logout">관리자 ✓ · 나가기</button></span>'
           : '<button type="button" class="dash-btn" data-act="login">관리자</button>') + '</header>';
     var d = state.data;
     if (d && d.weeks.length) {
       var s = summaryLine(d);
       html += '<p class="dash-summary"><span>' + esc(s.week) + ' 주일 학생 출석 <b>' + s.present + '명</b> / 재적 ' + s.enrolled + '명' +
         (s.excluded !== null ? ' (' + esc(s.excluded || '집계 제외') + ', 집계 제외)' : '') +
-        ' · ' + s.threshold + '주 이상 연속 결석 학생 <b>' + s.streaks + '명</b></span> ' +
+        ' · 장기결석 학생 <b>' + s.longAbsent + '명</b></span> ' +
         '<span class="dash-stamp">' + esc(stampLabel(d.기준시각)) + ' · <button type="button" class="dash-link" data-act="refresh">새로 고침</button></span></p>';
     }
     return html;
@@ -235,7 +245,7 @@ var DashboardView = (function () {
     } else if (!state.data) {
       html += '<div class="dash-card dash-skeleton">' + (state.slow ? '<p class="dash-note">불러오는 중이에요…</p>' : '') + '</div>';
     } else if (!state.data.weeks.length) {
-      html += '<div class="dash-card"><p>설정 탭에서 시작주일을 확인해 주세요</p></div>';
+      html += '<div class="dash-card"><p>' + esc(emptyWeeksMessage(state.data)) + '</p></div>';
     } else {
       html += tabsHtml();
       if (state.tab !== 'absence') html += periodHtml();
@@ -370,16 +380,25 @@ var DashboardView = (function () {
     var det = dcPersonDetail(state.data, state.who, weeks, state.reasons);
     if (!det) return '';
     var p = det.person;
-    var html = '<div class="dash-card dash-detail"><div class="dash-detail-head"><h2>' + esc(p.display) + ' 출석 이력</h2>' +
+    var longIds = dcLongAbsentIds(state.data);
+    var html = '<div class="dash-card dash-detail"><div class="dash-detail-head"><h2>' + esc(p.display) + ' 출석 이력' +
+      (longIds[p.id] ? '<span class="dash-tag">장기결석</span>' : '') + '</h2>' +
       '<button type="button" class="dash-btn" data-act="close">닫기</button></div>' +
-      '<p class="dash-note">' + esc(p.cls) + ' ' + esc(ROLE_LABELS[p.role] || p.role) + (p.removed ? ' · 명단에서 빠짐' : '') +
+      '<p class="dash-note">' + esc(p.cls) + ' ' + esc(ROLE_LABELS[p.role] || p.role) + (dcIsRemoved_(state.data, p) ? ' · 명단에서 빠짐' : '') +
       ' / ' + esc(rangeLabel(weeks)) + ' · 출석 ' + det.present + '회 결석 ' + det.absent + '회</p>' +
       '<div class="dash-strip">' + det.strip.map(function (c) {
         var cls = c.state === 'o' ? 'is-o' : (c.state === 'x' ? 'is-x' : (c.state === '-' ? 'is-pending' : 'is-none'));
-        return '<span class="dash-badge ' + cls + (c.excluded ? ' is-excluded' : '') + '" title="' + esc(dotDate(c.week)) + '">' + md(c.week) + '</span>';
+        return '<span class="dash-badge ' + cls + (c.excluded ? ' is-excluded' : '') + '" title="' + esc(dotDate(c.week)) + '">' + md(c.week) +
+          (c.exception ? '<small>예외</small>' : '') + '</span>';
       }).join('') + '</div>';
     if (!det.reasonsShown) {
       html += '<p class="dash-lock">사유는 관리자만 볼 수 있어요 <button type="button" class="dash-btn" data-act="login">관리자 로그인</button></p>';
+    }
+    if (det.reasonsShown && det.exceptions.length) {
+      html += '<div class="dash-reasons">' + det.exceptions.map(function (a) {
+        return '<div class="dash-reason"><span class="dash-when">' + esc(dotDate(a.week)) + ' (' + a.weekNo + '주차)</span>' +
+          '<span>출석 · 예외인정' + (a.reason ? ' · ' + esc(a.reason) : '') + '</span></div>';
+      }).join('') + '</div>';
     }
     html += '<div class="dash-reasons">' + (det.absences.length ? det.absences.map(function (a) {
       var why = a.reason === null ? '' : (a.reason ? esc(a.reason) : '<span class="dash-missing">사유 미입력</span>');
@@ -464,16 +483,18 @@ var DashboardView = (function () {
         return '<option value="' + esc(o.value) + '"' + (o.value === state.rateClass ? ' selected' : '') + '>' + esc(o.label) + '</option>';
       }).join('') + '</select></label>';
     }
-    html += '<label class="dash-check"><input type="checkbox" data-act="inactive"' + (state.includeInactive ? ' checked' : '') + '> 졸업·전출 포함</label></div>';
+    html += '<label class="dash-check"><input type="checkbox" data-act="inactive"' + (state.includeRemoved ? ' checked' : '') + '> 명단에서 뺀 사람 포함</label></div>';
     html += detailHtml();
-    var rows = dcRateTable(d, { role: state.rateRole, classKey: state.rateClass, months: months, includeInactive: state.includeInactive });
+    var longIds = dcLongAbsentIds(d);
+    var rows = dcRateTable(d, { role: state.rateRole, classKey: state.rateClass, months: months, includeRemoved: state.includeRemoved });
     html += '<div class="dash-card"><h2>개인별 출석률</h2><p class="dash-note">출석 ÷ (출석 + 결석)입니다. 미입력과 집계 제외 주는 빼고 셉니다. 연간은 학년도 전체(' +
       esc(dotDate(d.시작주일)) + '부터)이고, 달은 기간 줄에 걸친 달입니다.</p>';
     if (!rows.length) return html + '<p class="dash-empty">해당하는 사람이 없어요</p></div>';
     html += '<div class="dash-wrap"><table class="dash-table"><thead><tr><th>이름</th><th>반</th><th>연간</th>' +
       months.map(function (m) { return '<th>' + Number(m.slice(5)) + '월</th>'; }).join('') + '</tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr><td>' + nameButton(r.person, false) + (r.person.removed ? '<span class="dash-tag">빠짐</span>' : '') +
+        return '<tr><td>' + nameButton(r.person, !!longIds[r.person.id]) + (longIds[r.person.id] ? '<span class="dash-tag">장기결석</span>' : '') +
+          (dcIsRemoved_(d, r.person) ? '<span class="dash-tag">빠짐</span>' : '') +
           '</td><td>' + esc(r.person.cls) + '</td><td class="dash-cnt">' + rateLabel(r.year) + '</td>' +
           r.months.map(function (v) { return '<td>' + rateLabel(v) + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table></div></div>';
@@ -502,17 +523,13 @@ var DashboardView = (function () {
         }).join('') + '</tbody></table></div>';
     };
     var html = '<div class="dash-chips dash-grade-chips">' + chips + '</div>' + detailHtml();
-    html += '<div class="dash-card"><h2>연속 결석 ' + d.기준.장기결석 + '주 이상</h2><p class="dash-note">기간 설정과 관계없이 가장 최근 주일(' +
-      esc(dotDate(d.최근주일)) + ')까지 연속으로 결석 중인 재적 학생입니다. 집계 제외 주와 미입력 주는 건너뛰고 셉니다. 주차는 학년도 첫 주일이 1주차입니다.</p>' +
+    html += '<div class="dash-card"><h2>장기결석 (' + d.기준.장기결석 + '주 이상 연속 결석)</h2><p class="dash-note">기간 설정과 관계없이 가장 최근 주일(' +
+      esc(dotDate(d.최근주일)) + ')까지 연속으로 결석 중인 학생입니다. 집계 제외 주와 미입력 주는 건너뛰고, 예외인정은 출석으로 셉니다. 다시 출석하면 저절로 빠집니다. 주차는 학년도 첫 주일이 1주차입니다.</p>' +
       table(['이름', '학년 반', '연속 결석', '결석 주차', '결석 기간', '마지막 출석'], pick(streaks).map(function (x) {
         var cells = streakRow(x).map(esc);
         cells[0] = nameButton(x.person, false);
         return { hot: x.streak >= d.기준.장기결석 + 1, cells: cells };
       }), 2) + '</div>';
-    html += '<div class="dash-card"><h2>장기결석으로 지정된 학생</h2><p class="dash-note">명단에서 상태를 장기결석으로 바꾼 학생입니다. 연속 결석 목록에는 들어가지 않습니다.</p>' +
-      table(['이름', '학년 반', '지정한 주일', '마지막 출석'], pick(dcLongAbsent(d)).map(function (x) {
-        return { cells: [nameButton(x.person, false), esc(x.classLabel), x.since ? md(x.since) : '—', x.lastPresent ? md(x.lastPresent) : '없음'] };
-      }), -1) + '</div>';
     html += '<div class="dash-card"><h2>새친구 등반 대상</h2><p class="dash-note">새친구반으로 ' + d.기준.등반 + '회 이상 출석한 학생입니다. 집계 제외 주의 출석은 세지 않습니다.</p>' +
       table(['이름', '학년', '새친구반 출석'], pick(dcPromotions(d)).map(function (x) {
         return { cells: [nameButton(x.person, false), x.grade ? x.grade + '학년' : '—', x.count + '회'] };
@@ -565,7 +582,7 @@ var DashboardView = (function () {
     if (act === 'group') state.group = el.value;
     else if (act === 'rosterView') { state.rosterView = el.value; store.set(DASH_VIEW_KEY, el.value); }
     else if (act === 'rateClass') state.rateClass = el.value;
-    else if (act === 'inactive') state.includeInactive = el.checked;
+    else if (act === 'inactive') state.includeRemoved = el.checked;
     else if (act === 'start' || act === 'end') {
       if (!el.value || (el.validity && !el.validity.valid)) return;
       var r = dcRange(state.data, state.sel).weeks;
