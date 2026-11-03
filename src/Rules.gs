@@ -519,6 +519,41 @@ function exceptionCount(attendance, personId, startSunday) {
   }).length;
 }
 
+// 행정팀 전체 반 출석 체크: 체크한 사람만 출석으로 더한다. 체크 안 한 사람은 건드리지 않는다.
+// 이미 출석이면 그대로, 결석으로 저장돼 있으면 출석으로 바꾸고 사유·예외를 지운다(실제로 온 것이므로).
+// classOf: { 학생ID: { 반, 이름, 구분 } } — 그날 그 사람이 들어 있는 반. 잘못된 사람이 하나라도 있으면 아무것도 바꾸지 않는다.
+function planBulkPresent(p) {
+  var existingById = {};
+  p.existing.forEach(function (a) { existingById[a.학생ID] = a; });
+  var plan = { errors: [], inserts: [], updates: [], saved: 0, fromAbsent: 0 };
+  var seen = {};
+  var ids = (p.ids || []).filter(function (id) {
+    if (seen[id]) return false;
+    seen[id] = true;
+    return true;
+  });
+  ids.forEach(function (id) {
+    if (!p.classOf[id]) plan.errors.push('명단에 없는 사람이 있어요 (' + id + ')');
+  });
+  if (plan.errors.length) return plan;
+  ids.forEach(function (id) {
+    var m = p.classOf[id];
+    var old = existingById[id];
+    if (old && old.상태 === '출석') return;
+    if (old) {
+      plan.updates.push(Object.assign({}, old, { 상태: '출석', 사유: '', 예외: '', 저장시각: p.savedAt }));
+      plan.fromAbsent += 1;
+    } else {
+      plan.inserts.push({
+        날짜: p.dateKey, 학생ID: id, 이름: m.이름, 반: m.반, 구분: m.구분,
+        상태: '출석', 사유: '', 예외: '', 저장시각: p.savedAt,
+      });
+    }
+    plan.saved += 1;
+  });
+  return plan;
+}
+
 // ── 시트 구조 ────────────────────────────────────────
 // 탭 이름과 열 이름. 시트를 처음 만들 때와 가짜 저장소가 쓴다. 코드는 열 이름으로 값을 찾는다.
 

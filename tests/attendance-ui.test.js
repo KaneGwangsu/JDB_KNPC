@@ -101,3 +101,22 @@ test('cleanTypedName: 앞뒤 공백을 지우고 안의 공백은 하나로', ()
   assert.equal(V.cleanTypedName('Ssss'), 'Ssss');
   assert.equal(V.cleanTypedName('   '), '');
 });
+const bulkClasses = [
+  { 반: '1학년 1반', members: [{ 학생ID: 'H1', 이름: '담임', 표시이름: '담임', 상태: '' }, { 학생ID: 'S1', 이름: '강현성', 표시이름: '강현성', 상태: '출석' }, { 학생ID: 'S2', 이름: '김하윤', 표시이름: '김하윤', 상태: '결석' }] },
+  { 반: '1학년 2반', members: [{ 학생ID: 'S3', 이름: '박나원', 표시이름: '박나원', 상태: '' }] },
+];
+test('bulkFilter: 이름으로 거르고 빈 반은 뺀다', () => {
+  assert.equal(V.bulkFilter(bulkClasses, '').length, 2);
+  const f = plain(V.bulkFilter(bulkClasses, ' 하윤 '));
+  assert.deepEqual(f.map(c => [c.반, c.members.map(m => m.학생ID)]), [['1학년 1반', ['S2']]]);
+  assert.deepEqual(plain(V.bulkFilter(bulkClasses, '없는이름')), []);
+});
+test('bulkSummary: 새로 체크한 사람만 세고, 결석에서 바뀌는 수를 센다', () => {
+  const s = plain(V.bulkSummary(bulkClasses, { S1: true, S2: true, S3: true }));
+  assert.deepEqual(s, { ids: ['S2', 'S3'], fromAbsent: 1 });
+  assert.deepEqual(plain(V.bulkSummary(bulkClasses, {})), { ids: [], fromAbsent: 0 });
+});
+test('bulkConfirmMessage', () => {
+  assert.equal(V.bulkConfirmMessage(3, 0), '3명을 출석으로 저장할까요?');
+  assert.equal(V.bulkConfirmMessage(3, 1), '3명을 출석으로 저장할까요? 이미 결석으로 저장된 1명이 출석으로 바뀌어요.');
+});

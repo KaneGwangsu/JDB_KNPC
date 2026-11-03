@@ -522,6 +522,41 @@ function exceptionCount(attendance, personId, startSunday) {
   }).length;
 }
 
+// 행정팀 전체 반 출석 체크: 체크한 사람만 출석으로 더한다. 체크 안 한 사람은 건드리지 않는다.
+// 이미 출석이면 그대로, 결석으로 저장돼 있으면 출석으로 바꾸고 사유·예외를 지운다(실제로 온 것이므로).
+// classOf: { 학생ID: { 반, 이름, 구분 } } — 그날 그 사람이 들어 있는 반. 잘못된 사람이 하나라도 있으면 아무것도 바꾸지 않는다.
+function planBulkPresent(p) {
+  var existingById = {};
+  p.existing.forEach(function (a) { existingById[a.학생ID] = a; });
+  var plan = { errors: [], inserts: [], updates: [], saved: 0, fromAbsent: 0 };
+  var seen = {};
+  var ids = (p.ids || []).filter(function (id) {
+    if (seen[id]) return false;
+    seen[id] = true;
+    return true;
+  });
+  ids.forEach(function (id) {
+    if (!p.classOf[id]) plan.errors.push('명단에 없는 사람이 있어요 (' + id + ')');
+  });
+  if (plan.errors.length) return plan;
+  ids.forEach(function (id) {
+    var m = p.classOf[id];
+    var old = existingById[id];
+    if (old && old.상태 === '출석') return;
+    if (old) {
+      plan.updates.push(Object.assign({}, old, { 상태: '출석', 사유: '', 예외: '', 저장시각: p.savedAt }));
+      plan.fromAbsent += 1;
+    } else {
+      plan.inserts.push({
+        날짜: p.dateKey, 학생ID: id, 이름: m.이름, 반: m.반, 구분: m.구분,
+        상태: '출석', 사유: '', 예외: '', 저장시각: p.savedAt,
+      });
+    }
+    plan.saved += 1;
+  });
+  return plan;
+}
+
 // ── 시트 구조 ────────────────────────────────────────
 // 탭 이름과 열 이름. 시트를 처음 만들 때와 가짜 저장소가 쓴다. 코드는 열 이름으로 값을 찾는다.
 
@@ -1185,6 +1220,57 @@ function addNewFriend(classKey, dateKey, name, grade) {
       적용주일: dateKey, 처리자: '담임',
     }]);
     return { 학생ID: id, 이름: clean };
+  });
+  clearDashCache_();
+  return result;
+}
+
+// ── 행정팀 전체 반 출석 체크 ─────────────────────────
+// 열람용·관리자 비밀번호가 있어야 쓴다. 출석만 더하고, 결석·사유는 담임이 반 화면에서 마무리한다.
+
+function allRosters_(data, classes, dateKey) {
+  return classes.map(function (c) { return { cls: c, members: rosterAt(data, c.반, dateKey) }; });
+}
+
+function getAllClassesSheet(token, dateKey) {
+  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  checkSunday_(dateKey);
+  var excludedRows = excludedWeeks_();
+  var excluded = excludedRows.find(function (e) { return e.날짜 === dateKey; });
+  var settings = readSettings_();
+  var data = rosterData_();
+  var classes = allRosters_(data, sortedClasses_(), dateKey).map(function (r) {
+    var members = markLongAbsent(r.members, data.attendance, excludedMap_(excludedRows), settings.시작주일, dateKey, settings.장기결석기준);
+    return {
+      반: r.cls.반, 반이름: r.cls.반이름, 학년: r.cls.학년, 담당교사: r.cls.담당교사,
+      members: addDisplayNames(members).map(function (m) {
+        return { 학생ID: m.학생ID, 이름: m.이름, 표시이름: m.표시이름, 구분: m.구분, 장기결석: m.장기결석, 상태: m.상태 };
+      }),
+    };
+  });
+  return { 날짜: dateKey, excluded: excluded ? excluded.사유 : null, classes: classes };
+}
+
+function saveBulkAttendance(token, dateKey, ids) {
+  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  var result = withLock_(function () {
+    checkSunday_(dateKey);
+    var data = rosterData_();
+    var classOf = {};
+    allRosters_(data, sortedClasses_(), dateKey).forEach(function (r) {
+      r.members.forEach(function (m) {
+        if (!classOf[m.학생ID]) classOf[m.학생ID] = { 반: r.cls.반, 이름: m.이름, 구분: m.구분 };
+      });
+    });
+    var savedAt = nowStamp_();
+    var plan = planBulkPresent({
+      dateKey: dateKey, classOf: classOf, ids: ids || [], savedAt: savedAt,
+      existing: data.attendance.filter(function (a) { return a.날짜 === dateKey; }),
+    });
+    if (plan.errors.length) throw new Error(plan.errors.join('\n'));
+    if (plan.updates.length) updateRows_('출석', plan.updates);
+    if (plan.inserts.length) appendRows_('출석', plan.inserts);
+    return { saved: plan.saved, fromAbsent: plan.fromAbsent, savedAt: savedAt };
   });
   clearDashCache_();
   return result;
