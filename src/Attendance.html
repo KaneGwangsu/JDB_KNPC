@@ -50,12 +50,6 @@ function countStatuses(members) {
   return counts;
 }
 
-// 이름 앞 동그라미에 넣는 글자: 보통 이름의 두 번째 글자(성 다음), 외자면 그 글자.
-function initialOf(name) {
-  var text = String(name || '');
-  return text.length > 1 ? text.charAt(1) : text;
-}
-
 // 진행 막대: 출석(예외 포함) / 반 전체
 function progressText(counts) {
   var total = counts.출석 + counts.결석 + counts.미입력;
@@ -454,8 +448,7 @@ var AttendanceView = (function () {
     };
     var tag = memberTag(m);
     return '<li class="student' + stateClass + '" data-id="' + esc(m.학생ID) + '">' +
-      '<div class="student-row"><span class="ava" aria-hidden="true">' + esc(initialOf(m.이름)) + '</span>' +
-      '<div class="student-name">' + esc(m.표시이름) +
+      '<div class="student-row"><div class="student-name">' + esc(m.표시이름) +
       (tag ? '<span class="student-tag' + (tag === '담임' || tag === '예외' ? ' tag-teacher' : '') + '">' + (tag === '담임' || tag === '예외' ? tag : '(' + tag + ')') + '</span>' : '') + '</div>' +
       toggle('출석', 'present') + toggle('결석', 'absent') + '</div>' +
       (m.상태 === '결석'
