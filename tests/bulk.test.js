@@ -38,6 +38,8 @@ test('getAllClassesSheet: 열쇠가 있어야 하고, 모든 반 명단과 그�
   assert.equal(p.날짜, D);
   assert.equal(p.classes.length, 27);
   assert.equal(p.classes[0].반, '1학년 1반');
+  assert.equal(p.classes[0].구분, '학생');
+  assert.equal(p.classes.find(c => c.반 === '행정팀').구분, '행정교사');
   assert.equal(p.classes[0].members[0].구분, '담임교사');
   const empty = p.classes.find(c => c.반 === '3학년 6반');
   assert.ok(empty.members.every(m => m.상태 === ''));

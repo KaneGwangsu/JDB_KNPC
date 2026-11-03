@@ -1242,7 +1242,7 @@ function getAllClassesSheet(token, dateKey) {
   var classes = allRosters_(data, sortedClasses_(), dateKey).map(function (r) {
     var members = markLongAbsent(r.members, data.attendance, excludedMap_(excludedRows), settings.시작주일, dateKey, settings.장기결석기준);
     return {
-      반: r.cls.반, 반이름: r.cls.반이름, 학년: r.cls.학년, 담당교사: r.cls.담당교사,
+      반: r.cls.반, 반이름: r.cls.반이름, 학년: r.cls.학년, 담당교사: r.cls.담당교사, 구분: r.cls.구분,
       members: addDisplayNames(members).map(function (m) {
         return { 학생ID: m.학생ID, 이름: m.이름, 표시이름: m.표시이름, 구분: m.구분, 장기결석: m.장기결석, 상태: m.상태 };
       }),

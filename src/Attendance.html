@@ -186,6 +186,20 @@ function bulkSummary(classes, checked) {
   return out;
 }
 
+// 태블릿 표: 학년마다 한 줄(반을 옆으로), 마지막 줄은 학년 없는 반(행정팀 먼저, 그다음 성경고사반·새친구반 등).
+var BULK_WIDE_PX = 700;
+
+function bulkGrid(classes) {
+  var rows = GRADE_GROUPS.map(function (g) {
+    return { title: g, classes: classes.filter(function (c) { return c.학년 === g; }) };
+  });
+  var others = classes.filter(function (c) { return GRADE_GROUPS.indexOf(c.학년) < 0; });
+  others = others.filter(function (c) { return c.구분 === '행정교사'; })
+    .concat(others.filter(function (c) { return c.구분 !== '행정교사'; }));
+  rows.push({ title: '그 외', classes: others });
+  return { rows: rows.filter(function (r) { return r.classes.length > 0; }) };
+}
+
 function bulkConfirmMessage(n, fromAbsent) {
   return n + '명을 출석으로 저장할까요?' + (fromAbsent ? ' 이미 결석으로 저장된 ' + fromAbsent + '명이 출석으로 바뀌어요.' : '');
 }
@@ -230,6 +244,7 @@ var AttendanceView = (function () {
     snapshot = [];
     sheet = null;
     bulk = null;
+    app().className = 'app';
     var html = '<h1>중등부 출석부</h1><p class="lead">내 반을 눌러 주세요</p>';
     groupClasses(info.classes).forEach(function (group) {
       html += '<h2 class="group-title">' + esc(group.title) + '</h2><div class="class-grid">';
@@ -303,12 +318,45 @@ var AttendanceView = (function () {
       (saved ? ' disabled' : '') + '>출석</button></div></li>';
   }
 
+  function bulkWide() {
+    return window.innerWidth >= BULK_WIDE_PX;
+  }
+
+  function bulkCellHtml(m) {
+    var saved = m.상태 === '출석';
+    var on = saved || !!bulk.checked[m.학생ID];
+    var mark = m.구분 === '담임교사' ? '담임' : (m.상태 === '결석' ? '결석 저장됨' : (m.장기결석 ? '장기결석' : ''));
+    return '<button type="button" class="bulk-cell' + (on ? ' cell-on' : '') + (saved ? ' cell-saved' : '') +
+      (m.구분 === '담임교사' ? ' cell-teacher' : '') + (m.상태 === '결석' ? ' cell-absent' : '') + '" data-act="bulk-toggle" data-id="' + esc(m.학생ID) +
+      '" aria-pressed="' + on + '"' + (saved ? ' disabled' : '') + '>' + esc(m.표시이름) +
+      (mark ? '<small>' + esc(mark) + '</small>' : '') + '</button>';
+  }
+
+  // 태블릿: 학년마다 반을 옆으로 나란히, 각 칸 맨 위는 담임, 그 아래 학생. 누르면 출석.
+  function bulkGridHtml(shown) {
+    return bulkGrid(shown).rows.map(function (row) {
+      return '<h2 class="group-title">' + esc(row.title) + '</h2>' +
+        '<div class="bulk-grid" style="grid-template-columns: repeat(' + row.classes.length + ', minmax(0, 1fr))">' +
+        row.classes.map(function (c) {
+          var present = c.members.filter(function (m) { return m.상태 === '출석' || bulk.checked[m.학생ID]; }).length;
+          return '<div class="bulk-col"><div class="bulk-col-head">' + esc(row.title === '그 외' ? c.반 : c.반이름) +
+            '<span class="bulk-count">' + present + '/' + c.members.length + '</span></div>' +
+            c.members.map(bulkCellHtml).join('') + '</div>';
+        }).join('') + '</div>';
+    }).join('');
+  }
+
   // 목록만 다시 그린다 (검색 칸 입력 중 커서가 튀지 않게).
   function renderBulkList() {
     var box = app().querySelector('#bulk-list');
     if (!box) return;
     var searching = cleanTypedName(bulk.query) !== '';
     var shown = bulkFilter(bulk.data.classes, bulk.query);
+    if (bulkWide()) {
+      box.innerHTML = shown.length ? bulkGridHtml(shown) : '<p class="empty">찾는 이름이 없어요.</p>';
+      bulkCounts();
+      return;
+    }
     box.innerHTML = shown.length ? shown.map(function (c) {
       var open = searching || bulk.open[c.반];
       var present = c.members.filter(function (m) { return m.상태 === '출석' || bulk.checked[m.학생ID]; }).length;
@@ -317,6 +365,10 @@ var AttendanceView = (function () {
         esc(c.반) + (c.담당교사 ? ' · ' + esc(c.담당교사) : '') + ' <span class="bulk-count">출석 ' + present + '/' + c.members.length + '</span></button>' +
         (open ? '<ul class="student-list">' + c.members.map(bulkMemberHtml).join('') + '</ul>' : '') + '</section>';
     }).join('') : '<p class="empty">찾는 이름이 없어요.</p>';
+    bulkCounts();
+  }
+
+  function bulkCounts() {
     var count = app().querySelector('#bulk-picked');
     if (count) count.textContent = '새로 체크 ' + bulkSummary(bulk.data.classes, bulk.checked).ids.length + '명';
     var btn = app().querySelector('[data-act="bulk-save"]');
@@ -324,6 +376,7 @@ var AttendanceView = (function () {
   }
 
   function renderBulk() {
+    app().className = 'app app-bulk';
     var options = info.sundays.slice().reverse().map(function (d) {
       return '<option value="' + d + '"' + (d === bulk.date ? ' selected' : '') + '>' + formatSundayLabel(d) + '</option>';
     }).join('');
@@ -397,6 +450,7 @@ var AttendanceView = (function () {
   }
 
   function renderSheet() {
+    app().className = 'app';
     var sundays = info.sundays;
     var at = sundays.indexOf(date);
     var counts = countStatuses(members);
@@ -552,7 +606,7 @@ var AttendanceView = (function () {
       bulk.open[key] = !bulk.open[key];
       renderBulkList();
     } else if (act === 'bulk-toggle') {
-      var bid = target.closest('li').getAttribute('data-id');
+      var bid = target.getAttribute('data-id') || target.closest('li').getAttribute('data-id');
       bulk.checked[bid] = !bulk.checked[bid];
       renderBulkList();
     }
@@ -617,6 +671,13 @@ var AttendanceView = (function () {
     root.addEventListener('change', onChange);
     root.addEventListener('input', onInput);
     root.addEventListener('submit', onSubmit);
+    // 태블릿을 돌리거나 창 크기가 바뀌면 표/목록을 다시 고른다.
+    var wasWide = null;
+    window.addEventListener('resize', function () {
+      if (!bulk || !bulk.data) return;
+      var wide = bulkWide();
+      if (wide !== wasWide) { wasWide = wide; renderBulkList(); }
+    });
     window.addEventListener('beforeunload', function (event) {
       if (!dirty()) return;
       event.preventDefault();

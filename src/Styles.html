@@ -113,6 +113,20 @@
   .bulk-class { margin-top: 10px; }
   .bulk-head { display: flex; justify-content: space-between; align-items: center; text-align: left; }
   .bulk-count { color: var(--muted); font-weight: 600; font-size: 0.9rem; }
+  /* 태블릿 표: 학년마다 반이 옆으로, 칸마다 담임 → 학생 */
+  .app.app-bulk { max-width: 1400px; }
+  .bulk-grid { display: grid; gap: 6px; margin-bottom: 8px; }
+  .bulk-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .bulk-col-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; padding: 4px 6px; font-weight: 800; font-size: 0.85rem; border-bottom: 2px solid var(--line); }
+  .bulk-col-head .bulk-count { font-size: 0.75rem; }
+  .bulk-cell { min-height: 44px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.85rem; font-weight: 700; line-height: 1.2; text-align: left; cursor: pointer; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; }
+  .bulk-cell small { display: block; font-size: 0.7rem; font-weight: 600; color: var(--muted); }
+  .bulk-cell.cell-teacher { border-style: dashed; }
+  .bulk-cell.cell-absent { border-color: var(--absent); }
+  .bulk-cell.cell-on { background: var(--present); border-color: var(--present); color: #fff; }
+  .bulk-cell.cell-on small { color: rgba(255,255,255,0.85); }
+  .bulk-cell.cell-saved { background: var(--present-soft); border-color: var(--present); color: var(--present); opacity: 1; cursor: default; }
+  .bulk-cell.cell-saved small { color: var(--present); }
   .student-tag.tag-teacher { display: inline-block; margin-left: 6px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 15px; }
   .toggle { min-width: 76px; padding: 0 12px; }
   .toggle.present.on { background: var(--present); border-color: var(--present); color: #fff; }

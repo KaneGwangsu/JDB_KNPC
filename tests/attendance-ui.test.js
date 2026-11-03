@@ -120,3 +120,13 @@ test('bulkConfirmMessage', () => {
   assert.equal(V.bulkConfirmMessage(3, 0), '3명을 출석으로 저장할까요?');
   assert.equal(V.bulkConfirmMessage(3, 1), '3명을 출석으로 저장할까요? 이미 결석으로 저장된 1명이 출석으로 바뀌어요.');
 });
+test('bulkGrid: 학년별 반을 옆으로, 그 외 반은 행정팀 먼저 한 줄로', () => {
+  const c = (반, 학년, 구분) => ({ 반, 학년, 구분, 반이름: 반, members: [] });
+  const g = plain(V.bulkGrid([c('1학년 1반', '1학년', '학생'), c('1학년 2반', '1학년', '학생'), c('2학년 1반', '2학년', '학생'),
+    c('성경고사반', '', '학생'), c('새친구반', '', '학생'), c('행정팀', '', '행정교사')]));
+  assert.deepEqual(g.rows.map(r => [r.title, r.classes.map(x => x.반)]), [
+    ['1학년', ['1학년 1반', '1학년 2반']],
+    ['2학년', ['2학년 1반']],
+    ['그 외', ['행정팀', '성경고사반', '새친구반']],
+  ]);
+});
