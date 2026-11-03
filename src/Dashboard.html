@@ -105,6 +105,11 @@ function applyReasonsError(state, err) {
   return false;
 }
 
+// 대시보드는 관리자·열람 비밀번호로만 열린다. 관리자 화면 링크는 관리자에게만 보인다.
+function showAdminLink() {
+  return !!adminKey.get() && adminKey.role() === 'admin';
+}
+
 var DashboardView = (function () {
   var state = null;
   var d3Promise = null;
@@ -137,6 +142,7 @@ var DashboardView = (function () {
   // ── 서버 ──
 
   function load() {
+    if (!adminKey.get()) { renderLogin(''); return; }
     var token = ++loadToken;
     state.error = '';
     state.slow = false;
@@ -146,7 +152,7 @@ var DashboardView = (function () {
       render();
     }, DASH_SLOW_MS);
     render();
-    callServer('getDashboardData').then(function (data) {
+    callServer('getDashboardData', adminKey.get()).then(function (data) {
       if (token !== loadToken) return;
       clearTimeout(slowTimer);
       state.data = data;
@@ -154,6 +160,11 @@ var DashboardView = (function () {
     }, function (err) {
       if (token !== loadToken) return;
       clearTimeout(slowTimer);
+      if (err.message === RELOGIN_MESSAGE) {
+        adminKey.clear();
+        renderLogin('로그인이 끝났어요. 다시 비밀번호를 넣어 주세요.');
+        return;
+      }
       state.error = err.message;
       render();
     });
@@ -168,26 +179,53 @@ var DashboardView = (function () {
       state.reasons = dcReasonMap(list);
       render();
     }, function (err) {
-      if (applyReasonsError(state, err)) showError('관리자 로그인이 끝났어요. 사유를 보려면 다시 로그인해 주세요.');
+      if (applyReasonsError(state, err)) {
+        renderLogin('로그인이 끝났어요. 다시 비밀번호를 넣어 주세요.');
+        return;
+      }
       render();
     });
   }
 
-  function login() {
-    promptDialog('관리자 비밀번호', '확인', '취소').then(function (password) {
-      if (password === null) return;
-      callServer('adminLogin', password).then(function (result) {
-        adminKey.set(result.token);
-        loadReasons();
-        render();
-      }, function (err) { showError(err.message); });
-    });
+  // 처음 화면: 비밀번호 입력 (관리자 화면과 같은 모양)
+  function renderLogin(message) {
+    loadToken += 1;
+    state.data = null;
+    state.reasons = null;
+    var root = app();
+    root.className = 'app';
+    document.body.classList.remove('dash-page');
+    root.innerHTML = '<h1>중등부 출석부 대시보드</h1>' +
+      '<form class="admin-login" data-form="dash-login">' +
+      '<p class="lead">대시보드 비밀번호(열람용 또는 관리자)를 넣어 주세요</p>' +
+      (message ? '<p class="notice">' + esc(message) + '</p>' : '') +
+      '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="대시보드 비밀번호">' +
+      '<button type="submit" class="btn btn-primary btn-block admin-gap">확인</button></form>' +
+      '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+    var input = root.querySelector('input');
+    if (input) input.focus();
+  }
+
+  function login(form) {
+    var password = form.querySelector('input').value;
+    if (!password) return;
+    hideError();
+    callServer('adminLogin', password).then(function (result) {
+      adminKey.set(result.token, result.role);
+      load();
+    }, function (err) { showError(err.message); });
+  }
+
+  function onSubmit(event) {
+    var form = event.target.closest('form[data-form="dash-login"]');
+    if (!form) return;
+    event.preventDefault();
+    login(form);
   }
 
   function logout() {
     adminKey.clear();
-    state.reasons = null;
-    render();
+    renderLogin('');
   }
 
   // ── 그리기 ──
@@ -197,11 +235,10 @@ var DashboardView = (function () {
   }
 
   function headHtml() {
-    var on = !!adminKey.get();
     var html = '<header class="dash-head"><h1 class="dash-title">중등부 출석부</h1>' +
-      (on ? '<span class="dash-admin"><a class="dash-link" href="' + esc(pageUrl('admin')) + '">관리자 화면</a>' +
-            '<button type="button" class="dash-btn" data-act="logout">관리자 ✓ · 나가기</button></span>'
-          : '<button type="button" class="dash-btn" data-act="login">관리자</button>') + '</header>';
+      '<span class="dash-admin">' +
+      (showAdminLink() ? '<a class="dash-link" href="' + esc(pageUrl('admin')) + '">관리자 화면</a>' : '') +
+      '<button type="button" class="dash-btn" data-act="logout">나가기</button></span></header>';
     var d = state.data;
     if (d && d.weeks.length) {
       var s = summaryLine(d);
@@ -392,7 +429,7 @@ var DashboardView = (function () {
           (c.exception ? '<small>예외</small>' : '') + '</span>';
       }).join('') + '</div>';
     if (!det.reasonsShown) {
-      html += '<p class="dash-lock">사유는 관리자만 볼 수 있어요 <button type="button" class="dash-btn" data-act="login">관리자 로그인</button></p>';
+      html += '<p class="dash-lock">결석 사유를 불러오지 못했어요. 위의 새로 고침을 눌러 주세요.</p>';
     }
     if (det.reasonsShown && det.exceptions.length) {
       html += '<div class="dash-reasons">' + det.exceptions.map(function (a) {
@@ -552,7 +589,6 @@ var DashboardView = (function () {
     if (!el || !app().contains(el)) return;
     var act = el.getAttribute('data-act');
     if (act === 'retry' || act === 'refresh') { load(); return; }
-    if (act === 'login') { login(); return; }
     if (act === 'logout') { logout(); return; }
     if (act === 'tab') {
       state.tab = el.getAttribute('data-tab');
@@ -598,6 +634,7 @@ var DashboardView = (function () {
     var root = app();
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
+    root.addEventListener('submit', onSubmit);
     if (window.google && google.script && google.script.history) {
       google.script.history.setChangeHandler(function (e) {
         state.who = e.state && e.state.who ? e.state.who : null;

@@ -14,6 +14,11 @@ var ADMIN_KINDS = ['학생', '담임교사', '행정교사'];
 var ADMIN_TEACHER = '담임교사';
 var ADMIN_GRADES = ['1학년', '2학년', '3학년'];
 
+// 열람용 비밀번호로는 관리자 화면에 들어오지 못한다(서버도 막는다).
+function canUseAdminScreen() {
+  return !!adminKey.get() && adminKey.role() === 'admin';
+}
+
 function isReloginError(err) {
   return !!err && err.message === '다시 로그인해 주세요';
 }
@@ -195,7 +200,7 @@ var AdminView = (function () {
       app().addEventListener('change', onChange);
       app().addEventListener('submit', onSubmit);
     }
-    if (!adminKey.get()) { renderLogin(''); return; }
+    if (!canUseAdminScreen()) { renderLogin(''); return; }
     reload();
   }
 
@@ -232,7 +237,11 @@ var AdminView = (function () {
     if (!password) return;
     hideError();
     callServer('adminLogin', password).then(function (result) {
-      adminKey.set(result.token);
+      if (result.role !== 'admin') {
+        renderLogin('관리자 화면은 관리자 비밀번호로만 들어갈 수 있어요.');
+        return;
+      }
+      adminKey.set(result.token, result.role);
       reload();
     }, function (err) { showError(err.message); });
   }

@@ -159,14 +159,30 @@ var sessionStore = {
 };
 
 var ADMIN_TOKEN_KEY = 'admin.token';
+var ADMIN_ROLE_KEY = 'admin.role';
 
-// 관리자 열쇠. 브라우저 저장소가 막혀 있어도 이 화면을 연 동안은 기억한다.
+// 로그인 열쇠와 역할(admin 관리자 / viewer 열람). 브라우저 저장소가 막혀 있어도 이 화면을 연 동안은 기억한다.
 var adminKey = (function () {
   var memory = null;
+  var memoryRole = null;
   return {
     get: function () { return memory || sessionStore.get(ADMIN_TOKEN_KEY); },
-    set: function (token) { memory = token; sessionStore.set(ADMIN_TOKEN_KEY, token); },
-    clear: function () { memory = null; sessionStore.remove(ADMIN_TOKEN_KEY); },
+    role: function () {
+      if (!this.get()) return null;
+      return memoryRole || sessionStore.get(ADMIN_ROLE_KEY) || 'admin';
+    },
+    set: function (token, role) {
+      memory = token;
+      memoryRole = role || 'admin';
+      sessionStore.set(ADMIN_TOKEN_KEY, token);
+      sessionStore.set(ADMIN_ROLE_KEY, memoryRole);
+    },
+    clear: function () {
+      memory = null;
+      memoryRole = null;
+      sessionStore.remove(ADMIN_TOKEN_KEY);
+      sessionStore.remove(ADMIN_ROLE_KEY);
+    },
   };
 })();
 

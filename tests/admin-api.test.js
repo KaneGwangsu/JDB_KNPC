@@ -181,7 +181,7 @@ test('예외인정: 2회 제한과 취소', () => {
   assert.throws(() => ctx.setException(T, s, '2026-08-30', true), /결석 기록만 인정할 수 있어요/);
   assert.throws(() => ctx.setException(T, s, '2026-10-11', false), /예외인정한 기록이 아니에요/);
   assert.throws(() => ctx.setException(T, s, '2026-09-27', true), /출석 기록이 없어요/);
-  const data = plain(ctx.getDashboardData());
+  const data = plain(ctx.getDashboardData(ctx.adminLogin('pw1234').token));
   assert.deepEqual(data.roster.find(p => p.id === s).exceptions, ['2026-09-20', '2026-10-18']);
   assert.equal(plain(ctx.getExceptionData(T)).counts[s], 2);
   const kinds = plain(ctx.readTable_('변경이력')).filter(e => e.학생ID === s).map(e => [e.종류, e.이후, e.처리자]);
@@ -206,12 +206,12 @@ test('getExceptionData: 학년도 결석·예외 줄 전부, 날짜 내림차순
 test('예외주차 추가·삭제가 대시보드에 반영된다', () => {
   const ctx = fresh(); const T = token(ctx);
   ctx.addExcludedWeek(T, '2026-10-11', '가을 행사');
-  assert.ok(plain(ctx.getDashboardData()).excluded.some(e => e.week === '2026-10-11'));
+  assert.ok(plain(ctx.getDashboardData(ctx.adminLogin('pw1234').token)).excluded.some(e => e.week === '2026-10-11'));
   ctx.addExcludedWeek(T, '2026-10-11', '가을 소풍');
   assert.deepEqual(plain(ctx.readTable_('집계제외주')).filter(e => e.날짜 === '2026-10-11').map(e => e.사유), ['가을 소풍']);
   ctx.removeExcludedWeek(T, '2026-10-11');
-  assert.ok(!plain(ctx.getDashboardData()).excluded.some(e => e.week === '2026-10-11'));
-  assert.ok(plain(ctx.getDashboardData()).excluded.some(e => e.week === '2026-10-04'));
+  assert.ok(!plain(ctx.getDashboardData(ctx.adminLogin('pw1234').token)).excluded.some(e => e.week === '2026-10-11'));
+  assert.ok(plain(ctx.getDashboardData(ctx.adminLogin('pw1234').token)).excluded.some(e => e.week === '2026-10-04'));
   assert.throws(() => ctx.addExcludedWeek(T, '2026-10-12', 'x'), { message: '학년도 안의 주일을 골라 주세요' });
   assert.throws(() => ctx.addExcludedWeek(T, '2026-08-23', 'x'), { message: '학년도 안의 주일을 골라 주세요' });
 });
@@ -219,7 +219,7 @@ test('예외주차 추가·삭제가 대시보드에 반영된다', () => {
 test('예외주차는 앞으로 올 주일도 미리 넣고 지울 수 있다', () => {
   const ctx = fresh(); const T = token(ctx);
   ctx.addExcludedWeek(T, '2026-11-15', '수련회');
-  assert.ok(plain(ctx.getDashboardData()).excluded.some(e => e.week === '2026-11-15'));
+  assert.ok(plain(ctx.getDashboardData(ctx.adminLogin('pw1234').token)).excluded.some(e => e.week === '2026-11-15'));
   assert.ok(plain(ctx.getAdminData(T)).excluded.some(e => e.날짜 === '2026-11-15'));
   ctx.removeExcludedWeek(T, '2026-11-15');
   assert.ok(!ctx.readTable_('집계제외주').some(e => e.날짜 === '2026-11-15'));

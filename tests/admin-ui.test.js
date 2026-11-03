@@ -92,3 +92,17 @@ test('clearedRosterRead: 새 파일을 고르거나 읽기에 실패하면 읽�
   assert.deepEqual(plain(V.clearedRosterRead(state)), Object.assign({}, state, { source: '', rows: null, preview: null }));
   assert.equal(state.rows.length, 1);
 });
+test('열쇠와 함께 역할도 기억하고, 관리자 화면은 관리자 역할만', () => {
+  V.adminKey.clear();
+  assert.equal(V.adminKey.role(), null);
+  V.adminKey.set('t1', 'viewer');
+  assert.deepEqual([V.adminKey.get(), V.adminKey.role()], ['t1', 'viewer']);
+  assert.equal(V.canUseAdminScreen(), false);
+  V.adminKey.set('t2', 'admin');
+  assert.equal(V.canUseAdminScreen(), true);
+  V.adminKey.set('t3');
+  assert.equal(V.adminKey.role(), 'admin');
+  V.adminKey.clear();
+  assert.deepEqual([V.adminKey.get(), V.adminKey.role()], [null, null]);
+  assert.equal(V.canUseAdminScreen(), false);
+});

@@ -130,9 +130,10 @@ function addNewFriend(classKey, dateKey, name, grade) {
 }
 
 // ── 대시보드 (reference 모양) ────────────────────────
-// 올해 데이터를 한 번에 보내고 계산은 화면(DashCalc.html)에서 한다. 결석 사유는 넣지 않는다.
+// 올해 데이터를 한 번에 보내고 계산은 화면(DashCalc.html)에서 한다. 관리자·열람 열쇠가 있어야 하고, 결석 사유는 넣지 않는다.
 
-function getDashboardData() {
+function getDashboardData(token) {
+  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
   var gen = dashGen_();
   var cached = readDashCache_(gen);
   if (cached) return cached;
@@ -150,8 +151,8 @@ function getDashboardData() {
   return data;
 }
 
-// 결석 사유는 관리자 열쇠를 서버에서 확인한 뒤에만 보낸다.
+// 결석 사유는 관리자·열람 열쇠를 서버에서 확인한 뒤에만 보낸다.
 function getAbsenceReasons(token) {
-  if (!isAdminToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
   return buildAbsenceReasons(readTable_('학생'), readTable_('출석'), readSettings_().시작주일);
 }

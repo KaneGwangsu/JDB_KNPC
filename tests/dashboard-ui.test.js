@@ -74,3 +74,11 @@ test('emptyWeeksMessage: 새 학년도가 아직 안 시작했는지 가린다',
   assert.equal(V.emptyWeeksMessage({ 시작주일: '2027-03-08', 최근주일: '2026-10-25' }), '설정 탭에서 시작주일을 확인해 주세요');
   assert.equal(V.emptyWeeksMessage({ 시작주일: '2026-10-04', 최근주일: '2026-10-25' }), '설정 탭에서 시작주일을 확인해 주세요');
 });
+test('대시보드 머리: 관리자만 관리자 화면 링크', () => {
+  V.adminKey.set('t', 'viewer');
+  assert.equal(V.showAdminLink(), false);
+  V.adminKey.set('t', 'admin');
+  assert.equal(V.showAdminLink(), true);
+  V.adminKey.clear();
+  assert.equal(V.showAdminLink(), false);
+});

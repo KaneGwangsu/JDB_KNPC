@@ -11,7 +11,7 @@
   - 대시보드 다시 만들기 설계: [docs/superpowers/specs/2026-10-25-dashboard-reference-design.md](docs/superpowers/specs/2026-10-25-dashboard-reference-design.md) (화면·데이터 기준은 `reference/` 폴더)
   - 2단계 계획: [docs/superpowers/plans/2026-10-24-phase2-dashboard.md](docs/superpowers/plans/2026-10-24-phase2-dashboard.md)
   - 작업 브랜치: `phase2-dashboard` (`phase1-attendance-input` 위에 이어짐, main에는 아직 안 합침)
-  - 미리보기 관리자 비밀번호: `test1234` (`dev/mock-run.js`, 미리보기 전용)
+  - 미리보기 비밀번호: 관리자 `test1234`, 열람용 `view1234` (`dev/mock-run.js`, 미리보기 전용)
   - 서버 함수 규칙: 화면이 부르는 함수만 이름 끝에 `_`가 없다. 나머지는 모두 `_`로 끝낸다 (웹에서 누구나 부를 수 있기 때문). `tests/public-api.test.js`가 지킨다.
   - 설계 문서: [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](docs/superpowers/specs/2026-10-24-attendance-webapp-design.md)
   - 1단계 계획: [docs/superpowers/plans/2026-10-24-phase1-attendance-input.md](docs/superpowers/plans/2026-10-24-phase1-attendance-input.md)
@@ -47,10 +47,10 @@
 
 ## 접속과 권한
 - 출석 입력: 로그인 없이 공유 링크로 접속 후 반 선택
-- 대시보드: 링크만 있으면 누구나 열람
+- 대시보드: **열람용(`VIEWER_PASSWORD`) 또는 관리자 비밀번호가 있어야 열람**. 서버가 열쇠를 확인한 뒤에만 데이터를 보낸다. 열람용으로는 관리자 화면에 못 들어간다. (2026-11-03 사용자 결정)
 - 관리자 화면(`?page=admin`: 명단 관리, 예외인정, 예외주차, 엑셀 명단 교체): 관리자 비밀번호 필요
 - 담임 선생님은 출석 입력 화면에서 자기 반에 새 친구를 추가할 수 있다(로그인 없음). 반 이동, 명단에서 빼기, 이름 고치기는 관리자만. (2026-10-25 사용자 결정)
-- **결석 사유는 관리자만 본다.** 대시보드에서는 관리자 비밀번호를 넣어야 사유가 보인다. 사유는 서버에서 비밀번호를 확인한 뒤에만 내려보낸다 (화면에서 숨기기만 하면 안 됨).
+- **결석 사유는 비밀번호가 있는 사람만 본다.** 대시보드에 로그인(열람용 또는 관리자)하면 사유도 보인다. 사유는 서버에서 비밀번호를 확인한 뒤에만 내려보낸다 (화면에서 숨기기만 하면 안 됨).
 - 출석 입력 화면에서는 담당 선생님이 지난 기록을 고칠 수 있도록 그 반의 사유를 보여 준다.
 
 ## 출석 입력 화면
