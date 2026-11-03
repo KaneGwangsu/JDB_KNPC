@@ -130,3 +130,13 @@ test('bulkGrid: 학년별 반을 옆으로, 그 외 반은 행정팀 먼저 한 
     ['그 외', ['행정팀', '성경고사반', '새친구반']],
   ]);
 });
+test('initialOf: 이름의 두 번째 글자(외자면 첫 글자)', () => {
+  assert.equal(V.initialOf('김서윤'), '서');
+  assert.equal(V.initialOf('남궁민수'), '궁');
+  assert.equal(V.initialOf('하'), '하');
+  assert.equal(V.initialOf(''), '');
+});
+test('progressText', () => {
+  assert.deepEqual(plain(V.progressText({ 출석: 5, 결석: 1, 미입력: 3 })), { present: 5, total: 9, pct: 56 });
+  assert.deepEqual(plain(V.progressText({ 출석: 0, 결석: 0, 미입력: 0 })), { present: 0, total: 0, pct: 0 });
+});

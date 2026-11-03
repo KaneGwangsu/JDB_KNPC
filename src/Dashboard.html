@@ -242,10 +242,12 @@ var DashboardView = (function () {
     var d = state.data;
     if (d && d.weeks.length) {
       var s = summaryLine(d);
-      html += '<p class="dash-summary"><span>' + esc(s.week) + ' 주일 학생 출석 <b>' + s.present + '명</b> / 재적 ' + s.enrolled + '명' +
-        (s.excluded !== null ? ' (' + esc(s.excluded || '집계 제외') + ', 집계 제외)' : '') +
-        ' · 장기결석 학생 <b>' + s.longAbsent + '명</b></span> ' +
-        '<span class="dash-stamp">' + esc(stampLabel(d.기준시각)) + ' · <button type="button" class="dash-link" data-act="refresh">새로 고침</button></span></p>';
+      // 맨 위 큰 문장: "학생 184명 중 153명이 왔어요"
+      html += '<div class="dash-hero"><span class="dash-hero-date">' + esc(s.week) + ' 주일' +
+        (s.excluded !== null ? ' · ' + esc(s.excluded || '집계 제외') + ' (집계 제외)' : '') + '</span>' +
+        '<p class="dash-hero-title">학생 ' + s.enrolled + '명 중 ' + s.present + '명이 왔어요</p>' +
+        '<p class="dash-summary"><span>장기결석 학생 <b>' + s.longAbsent + '명</b></span> ' +
+        '<span class="dash-stamp">' + esc(stampLabel(d.기준시각)) + ' · <button type="button" class="dash-link" data-act="refresh">새로 고침</button></span></p></div>';
     }
     return html;
   }
