@@ -244,10 +244,6 @@ var AttendanceView = (function () {
   }
   var retryAction = null;
 
-  function dashboardLink() {
-    return '<p class="link-row"><a class="link" href="' + esc(pageUrl('dashboard')) + '">대시보드 보기</a></p>';
-  }
-
   function renderClassPicker() {
     members = [];
     snapshot = [];
@@ -265,7 +261,7 @@ var AttendanceView = (function () {
       html += '</div>';
     });
     html += '<button type="button" class="btn btn-block bulk-open" data-act="bulk-open">전체 반 출석 체크 (행정팀)</button>';
-    app().innerHTML = html + dashboardLink();
+    app().innerHTML = html;
     window.scrollTo(0, 0);
   }
 
@@ -393,7 +389,7 @@ var AttendanceView = (function () {
     }).join('');
     app().innerHTML =
       '<div class="sheet-head"><h1 class="sheet-title">전체 반 출석 체크</h1>' +
-      '<button type="button" class="btn" data-act="bulk-back">반 선택으로</button></div>' +
+      '<button type="button" class="btn btn-text" data-act="bulk-back">반 선택으로</button></div>' +
       '<p class="lead">온 사람의 출석만 눌러 주세요. 담임 선생님이 이미 저장한 칸은 바꿀 수 없어요.</p>' +
       '<select class="date-select bulk-date" data-act="bulk-date" aria-label="날짜">' + options + '</select>' +
       (bulk.data.excluded ? '<p class="notice">' + esc(excludedMessage(bulk.data.excluded)) + '</p>' : '') +
@@ -472,7 +468,7 @@ var AttendanceView = (function () {
     var html =
       '<div class="sheet-head"><h1 class="sheet-title">' + esc(sheet.반) +
       ' <span class="sheet-teacher">· ' + esc(sheet.담당교사) + '</span></h1>' +
-      '<button type="button" class="btn" data-act="change-class">반 바꾸기</button></div>' +
+      '<button type="button" class="btn btn-text" data-act="change-class">반 바꾸기</button></div>' +
       '<div class="date-nav">' +
       '<button type="button" class="btn" data-act="prev" aria-label="지난 주일"' + (at <= 0 ? ' disabled' : '') + '>◀</button>' +
       '<select class="date-select" data-act="date" aria-label="날짜">' + options + '</select>' +
@@ -493,7 +489,6 @@ var AttendanceView = (function () {
       html += '<p class="empty">이 날짜에 이 반 명단이 없어요.</p>';
     }
     html += '<button type="button" class="btn btn-block add-friend" data-act="new-friend">+ 새 친구 추가</button>' +
-      dashboardLink() +
       '<div class="savebar"><div class="savebar-inner">' +
       '<button type="button" class="btn btn-primary btn-block btn-save" data-act="save"' + (saving || !members.length ? ' disabled' : '') + '>' +
       (saving ? '저장 중…' : '저장하기') + '</button></div></div>';

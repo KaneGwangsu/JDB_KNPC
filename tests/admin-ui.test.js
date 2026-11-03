@@ -106,3 +106,11 @@ test('열쇠와 함께 역할도 기억하고, 관리자 화면은 관리자 역
   assert.deepEqual([V.adminKey.get(), V.adminKey.role()], [null, null]);
   assert.equal(V.canUseAdminScreen(), false);
 });
+test('tabBarHtml: 탭 3개, 지금 화면에 aria-current', () => {
+  V.BASE_URL = 'https://x/exec';
+  const html = V.tabBarHtml('dashboard');
+  assert.equal((html.match(/class="tab"/g) || []).length, 3);
+  assert.match(html, /\?page=dashboard" aria-current="page"/);
+  assert.ok(!/\?page=admin" aria-current/.test(html));
+  assert.match(html, /출석 체크.*출석 현황.*관리/s);
+});
