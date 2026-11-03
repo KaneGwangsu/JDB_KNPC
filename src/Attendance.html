@@ -173,7 +173,11 @@ function excludedMessage(reason) {
 }
 
 // ── 행정팀 전체 반 출석 체크 ──
-// 출석만 더한다. 이미 출석인 사람은 눌린 채로 고정, 결석으로 저장된 사람은 체크하면 출석으로 바뀐다.
+// 미입력인 사람에게 출석만 더한다. 반 출석부가 우선이라 담임이 저장한 출석·결석 칸은 잠근다.
+
+function bulkLocked(m) {
+  return m.상태 === '출석' || m.상태 === '결석';
+}
 
 function bulkFilter(classes, query) {
   var q = cleanTypedName(query);
@@ -185,14 +189,13 @@ function bulkFilter(classes, query) {
   }).filter(function (c) { return c.members.length > 0; });
 }
 
-// 저장할 사람: 체크했고 아직 출석이 아닌 사람. fromAbsent는 그중 결석으로 저장돼 있던 사람 수.
+// 저장할 사람: 체크했고 아직 기록이 없는(미입력) 사람.
 function bulkSummary(classes, checked) {
-  var out = { ids: [], fromAbsent: 0 };
+  var out = { ids: [] };
   classes.forEach(function (c) {
     c.members.forEach(function (m) {
-      if (!checked[m.학생ID] || m.상태 === '출석' || out.ids.indexOf(m.학생ID) >= 0) return;
+      if (!checked[m.학생ID] || bulkLocked(m) || out.ids.indexOf(m.학생ID) >= 0) return;
       out.ids.push(m.학생ID);
-      if (m.상태 === '결석') out.fromAbsent += 1;
     });
   });
   return out;
@@ -212,8 +215,8 @@ function bulkGrid(classes) {
   return { rows: rows.filter(function (r) { return r.classes.length > 0; }) };
 }
 
-function bulkConfirmMessage(n, fromAbsent) {
-  return n + '명을 출석으로 저장할까요?' + (fromAbsent ? ' 이미 결석으로 저장된 ' + fromAbsent + '명이 출석으로 바뀌어요.' : '');
+function bulkConfirmMessage(n) {
+  return n + '명을 출석으로 저장할까요?';
 }
 
 var AttendanceView = (function () {
@@ -320,14 +323,15 @@ var AttendanceView = (function () {
 
   function bulkMemberHtml(m) {
     var saved = m.상태 === '출석';
-    var on = saved || !!bulk.checked[m.학생ID];
+    var locked = bulkLocked(m);
+    var on = saved || (!locked && !!bulk.checked[m.학생ID]);
     var tag = m.구분 === '담임교사' ? '담임' : (m.장기결석 ? '장기결석' : '');
     return '<li class="student' + (on ? ' is-present' : '') + '" data-id="' + esc(m.학생ID) + '">' +
       '<div class="student-row"><div class="student-name">' + esc(m.표시이름) +
       (tag ? '<span class="student-tag' + (tag === '담임' ? ' tag-teacher' : '') + '">' + (tag === '담임' ? tag : '(' + tag + ')') + '</span>' : '') +
-      (m.상태 === '결석' ? '<span class="student-tag">결석 저장됨</span>' : '') + '</div>' +
+      (m.상태 === '결석' ? '<span class="student-tag">담임이 결석으로 저장</span>' : '') + '</div>' +
       '<button type="button" class="btn toggle present' + (on ? ' on' : '') + '" data-act="bulk-toggle" aria-pressed="' + on + '"' +
-      (saved ? ' disabled' : '') + '>출석</button></div></li>';
+      (locked ? ' disabled' : '') + '>출석</button></div></li>';
   }
 
   function bulkWide() {
@@ -336,11 +340,12 @@ var AttendanceView = (function () {
 
   function bulkCellHtml(m) {
     var saved = m.상태 === '출석';
-    var on = saved || !!bulk.checked[m.학생ID];
-    var mark = m.구분 === '담임교사' ? '담임' : (m.상태 === '결석' ? '결석 저장됨' : (m.장기결석 ? '장기결석' : ''));
+    var locked = bulkLocked(m);
+    var on = saved || (!locked && !!bulk.checked[m.학생ID]);
+    var mark = m.상태 === '결석' ? '결석(담임)' : (m.구분 === '담임교사' ? '담임' : (m.장기결석 ? '장기결석' : ''));
     return '<button type="button" class="bulk-cell' + (on ? ' cell-on' : '') + (saved ? ' cell-saved' : '') +
       (m.구분 === '담임교사' ? ' cell-teacher' : '') + (m.상태 === '결석' ? ' cell-absent' : '') + '" data-act="bulk-toggle" data-id="' + esc(m.학생ID) +
-      '" aria-pressed="' + on + '"' + (saved ? ' disabled' : '') + '>' + esc(m.표시이름) +
+      '" aria-pressed="' + on + '"' + (locked ? ' disabled' : '') + '>' + esc(m.표시이름) +
       (mark ? '<small>' + esc(mark) + '</small>' : '') + '</button>';
   }
 
@@ -395,7 +400,7 @@ var AttendanceView = (function () {
     app().innerHTML =
       '<div class="sheet-head"><h1 class="sheet-title">전체 반 출석 체크</h1>' +
       '<button type="button" class="btn" data-act="bulk-back">반 선택으로</button></div>' +
-      '<p class="lead">온 사람의 출석만 눌러 주세요. 결석과 사유는 담임 선생님이 반 화면에서 마무리해요.</p>' +
+      '<p class="lead">온 사람의 출석만 눌러 주세요. 담임 선생님이 이미 저장한 칸은 바꿀 수 없어요.</p>' +
       '<select class="date-select bulk-date" data-act="bulk-date" aria-label="날짜">' + options + '</select>' +
       (bulk.data.excluded ? '<p class="notice">' + esc(excludedMessage(bulk.data.excluded)) + '</p>' : '') +
       '<input class="reason bulk-search" type="search" placeholder="이름 찾기" data-act="bulk-search" value="' + esc(bulk.query) + '" aria-label="이름 찾기">' +
@@ -411,7 +416,7 @@ var AttendanceView = (function () {
     if (!bulk || bulk.saving) return;
     var sum = bulkSummary(bulk.data.classes, bulk.checked);
     if (!sum.ids.length) return;
-    confirmDialog(bulkConfirmMessage(sum.ids.length, sum.fromAbsent), '저장', '돌아가기').then(function (ok) {
+    confirmDialog(bulkConfirmMessage(sum.ids.length), '저장', '돌아가기').then(function (ok) {
       if (!ok || !bulk) return;
       hideError();
       bulk.saving = true;

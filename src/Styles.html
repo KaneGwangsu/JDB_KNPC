@@ -140,7 +140,8 @@
   .bulk-cell { min-height: 44px; padding: 4px 8px; border: 2px solid transparent; border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.85rem; font-weight: 700; line-height: 1.2; text-align: left; cursor: pointer; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; }
   .bulk-cell small { display: block; font-size: 0.7rem; font-weight: 600; color: var(--muted); }
   .bulk-cell.cell-teacher { border-color: var(--line); border-style: dashed; }
-  .bulk-cell.cell-absent { border-color: var(--absent); }
+  .bulk-cell.cell-absent { background: var(--absent-soft); border-color: var(--absent-soft); color: var(--absent); cursor: default; }
+  .bulk-cell.cell-absent small { color: var(--absent); }
   .bulk-cell.cell-on { background: var(--present); border-color: var(--present); color: #fff; }
   .bulk-cell.cell-on small { color: rgba(255,255,255,0.85); }
   .bulk-cell.cell-saved { background: var(--present-soft); border-color: var(--present-soft); color: var(--present); opacity: 1; cursor: default; }

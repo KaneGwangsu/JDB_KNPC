@@ -8,13 +8,12 @@ const D = '2026-10-18';
 const who = { S1: { 반: '1학년 1반', 이름: '가', 구분: '학생' }, S2: { 반: '1학년 1반', 이름: '나', 구분: '학생' }, S3: { 반: '1학년 2반', 이름: '다', 구분: '학생' } };
 const rec = (id, 상태, extra) => Object.assign({ _row: 9, 날짜: D, 학생ID: id, 이름: who[id].이름, 반: who[id].반, 구분: '학생', 상태, 사유: '', 예외: '', 저장시각: 'x' }, extra);
 
-test('planBulkPresent: 새로 체크한 사람만 출석으로 넣고, 결석은 출석으로 바꾸고, 출석은 그대로', () => {
+test('planBulkPresent: 미입력인 사람만 출석으로 넣고, 담임이 저장한 결석·출석은 그대로 (반 출석부 우선)', () => {
   const p = plain(R.planBulkPresent({ dateKey: D, classOf: who, existing: [rec('S2', '결석', { 사유: '감기', 예외: '' }), rec('S3', '출석')], ids: ['S1', 'S2', 'S3', 'S1'], savedAt: 's' }));
   assert.deepEqual(p.errors, []);
   assert.deepEqual(p.inserts, [{ 날짜: D, 학생ID: 'S1', 이름: '가', 반: '1학년 1반', 구분: '학생', 상태: '출석', 사유: '', 예외: '', 저장시각: 's' }]);
-  assert.equal(p.updates.length, 1);
-  assert.deepEqual([p.updates[0].학생ID, p.updates[0].상태, p.updates[0].사유, p.updates[0].예외, p.updates[0]._row], ['S2', '출석', '', '', 9]);
-  assert.deepEqual([p.saved, p.fromAbsent], [2, 1]);
+  assert.deepEqual(p.updates, []);
+  assert.deepEqual([p.saved, p.skipped], [1, 2]);
 });
 test('planBulkPresent: 명단에 없는 사람이 있으면 아무것도 바꾸지 않는다', () => {
   const p = plain(R.planBulkPresent({ dateKey: D, classOf: who, existing: [], ids: ['S1', 'S9'], savedAt: 's' }));
@@ -54,7 +53,7 @@ test('saveBulkAttendance: 출석만 더하고 체크 안 한 사람과 다른 �
   const ids = plain(ctx.getAllClassesSheet(T, D)).classes.find(c => c.반 === C).members.map(m => m.학생ID);
   const before = rowsOn(ctx, D).length;
   const r = plain(ctx.saveBulkAttendance(T, D, ids.slice(0, 2)));
-  assert.deepEqual([r.saved, r.fromAbsent], [2, 0]);
+  assert.deepEqual([r.saved, r.skipped], [2, 0]);
   const rows = rowsOn(ctx, D);
   assert.equal(rows.length, before + 2);
   assert.ok(rows.filter(a => a.반 === C).every(a => a.상태 === '출석'));
@@ -62,15 +61,14 @@ test('saveBulkAttendance: 출석만 더하고 체크 안 한 사람과 다른 �
   assert.equal(sheet.filter(m => m.상태 === '출석').length, 2);
   assert.equal(sheet.filter(m => m.상태 === '').length, ids.length - 2);
 });
-test('saveBulkAttendance: 결석으로 저장된 사람을 출석으로 바꾸고 사유·예외를 지운다', () => {
+test('saveBulkAttendance: 담임이 결석으로 저장한 사람은 바꾸지 않는다', () => {
   const ctx = fresh();
   const T = viewer(ctx);
   const absent = rowsOn(ctx, D).find(a => a.상태 === '결석' && a.구분 === '학생');
   const r = plain(ctx.saveBulkAttendance(T, D, [absent.학생ID]));
-  assert.deepEqual([r.saved, r.fromAbsent], [1, 1]);
+  assert.deepEqual([r.saved, r.skipped], [0, 1]);
   const now = rowsOn(ctx, D).find(a => a.학생ID === absent.학생ID);
-  assert.deepEqual([now.상태, now.사유, now.예외, now.반], ['출석', '', '', absent.반]);
-  assert.equal(rowsOn(ctx, D).filter(a => a.학생ID === absent.학생ID).length, 1);
+  assert.deepEqual([now.상태, now.사유, now.예외], [absent.상태, absent.사유, absent.예외]);
 });
 test('saveBulkAttendance: 열쇠·날짜·명단 검사, 대시보드 기억 지우기', () => {
   const ctx = fresh();

@@ -130,7 +130,7 @@ function addNewFriend(classKey, dateKey, name, grade) {
 }
 
 // ── 행정팀 전체 반 출석 체크 ─────────────────────────
-// 열람용·관리자 비밀번호가 있어야 쓴다. 출석만 더하고, 결석·사유는 담임이 반 화면에서 마무리한다.
+// 열람용·관리자 비밀번호가 있어야 쓴다. 미입력인 사람에게 출석만 더한다. 담임이 저장한 기록은 바꾸지 않는다(반 출석부 우선).
 
 function allRosters_(data, classes, dateKey) {
   return classes.map(function (c) { return { cls: c, members: rosterAt(data, c.반, dateKey) }; });
@@ -174,7 +174,7 @@ function saveBulkAttendance(token, dateKey, ids) {
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
     if (plan.updates.length) updateRows_('출석', plan.updates);
     if (plan.inserts.length) appendRows_('출석', plan.inserts);
-    return { saved: plan.saved, fromAbsent: plan.fromAbsent, savedAt: savedAt };
+    return { saved: plan.saved, skipped: plan.skipped, savedAt: savedAt };
   });
   clearDashCache_();
   return result;

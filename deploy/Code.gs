@@ -522,13 +522,13 @@ function exceptionCount(attendance, personId, startSunday) {
   }).length;
 }
 
-// 행정팀 전체 반 출석 체크: 체크한 사람만 출석으로 더한다. 체크 안 한 사람은 건드리지 않는다.
-// 이미 출석이면 그대로, 결석으로 저장돼 있으면 출석으로 바꾸고 사유·예외를 지운다(실제로 온 것이므로).
+// 행정팀 전체 반 출석 체크: 체크한 사람 중 그날 아직 기록이 없는(미입력) 사람만 출석으로 넣는다.
+// 반 출석부가 우선이라, 담임이 이미 저장한 출석·결석은 그대로 둔다(skipped로 센다). (2026-11-03 사용자 결정)
 // classOf: { 학생ID: { 반, 이름, 구분 } } — 그날 그 사람이 들어 있는 반. 잘못된 사람이 하나라도 있으면 아무것도 바꾸지 않는다.
 function planBulkPresent(p) {
   var existingById = {};
   p.existing.forEach(function (a) { existingById[a.학생ID] = a; });
-  var plan = { errors: [], inserts: [], updates: [], saved: 0, fromAbsent: 0 };
+  var plan = { errors: [], inserts: [], updates: [], saved: 0, skipped: 0 };
   var seen = {};
   var ids = (p.ids || []).filter(function (id) {
     if (seen[id]) return false;
@@ -541,17 +541,14 @@ function planBulkPresent(p) {
   if (plan.errors.length) return plan;
   ids.forEach(function (id) {
     var m = p.classOf[id];
-    var old = existingById[id];
-    if (old && old.상태 === '출석') return;
-    if (old) {
-      plan.updates.push(Object.assign({}, old, { 상태: '출석', 사유: '', 예외: '', 저장시각: p.savedAt }));
-      plan.fromAbsent += 1;
-    } else {
-      plan.inserts.push({
-        날짜: p.dateKey, 학생ID: id, 이름: m.이름, 반: m.반, 구분: m.구분,
-        상태: '출석', 사유: '', 예외: '', 저장시각: p.savedAt,
-      });
+    if (existingById[id]) {
+      plan.skipped += 1;
+      return;
     }
+    plan.inserts.push({
+      날짜: p.dateKey, 학생ID: id, 이름: m.이름, 반: m.반, 구분: m.구분,
+      상태: '출석', 사유: '', 예외: '', 저장시각: p.savedAt,
+    });
     plan.saved += 1;
   });
   return plan;
@@ -1226,7 +1223,7 @@ function addNewFriend(classKey, dateKey, name, grade) {
 }
 
 // ── 행정팀 전체 반 출석 체크 ─────────────────────────
-// 열람용·관리자 비밀번호가 있어야 쓴다. 출석만 더하고, 결석·사유는 담임이 반 화면에서 마무리한다.
+// 열람용·관리자 비밀번호가 있어야 쓴다. 미입력인 사람에게 출석만 더한다. 담임이 저장한 기록은 바꾸지 않는다(반 출석부 우선).
 
 function allRosters_(data, classes, dateKey) {
   return classes.map(function (c) { return { cls: c, members: rosterAt(data, c.반, dateKey) }; });
@@ -1270,7 +1267,7 @@ function saveBulkAttendance(token, dateKey, ids) {
     if (plan.errors.length) throw new Error(plan.errors.join('\n'));
     if (plan.updates.length) updateRows_('출석', plan.updates);
     if (plan.inserts.length) appendRows_('출석', plan.inserts);
-    return { saved: plan.saved, fromAbsent: plan.fromAbsent, savedAt: savedAt };
+    return { saved: plan.saved, skipped: plan.skipped, savedAt: savedAt };
   });
   clearDashCache_();
   return result;
