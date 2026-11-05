@@ -6,6 +6,7 @@ var ADMIN_TABS = [
   { id: 'roster', label: '명단' },
   { id: 'exceptions', label: '예외인정' },
   { id: 'excluded', label: '예외주차' },
+  { id: 'grades', label: '출석 등급' },
   { id: 'replace', label: '명단 교체' },
 ];
 var ADMIN_TAB_KEY = 'admin.tab';
@@ -13,6 +14,26 @@ var ADMIN_EXCEPTION_MAX = 2;
 var ADMIN_KINDS = ['학생', '담임교사', '행정교사'];
 var ADMIN_TEACHER = '담임교사';
 var ADMIN_GRADES = ['1학년', '2학년', '3학년'];
+var GRADE_METHODS = [
+  { value: 'ratio', label: '비율로 나누기 (출석률 순으로 20%씩)' },
+  { value: 'score', label: '점수로 끊기 (A 90% · B 75% · C 50% · D 25% 이상)' },
+];
+var GRADE_MIN_WEEKS = 8;
+
+// 내려받을 파일 이름: "2026 출석 등급 (10월 18일까지).xlsx"
+function gradeFileName(data, ext) {
+  return data.학년도 + ' 출석 등급 (' + formatShortDate(data.최근주일) + '까지).' + ext;
+}
+
+// 엑셀 도구를 못 불러올 때 쓰는 CSV. 엑셀이 한글을 읽도록 맨 앞에 BOM을 붙인다.
+function gradeCsv(aoa) {
+  return '\ufeff' + aoa.map(function (row) {
+    return row.map(function (cell) {
+      var text = String(cell);
+      return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    }).join(',');
+  }).join('\r\n') + '\r\n';
+}
 
 // 열람용 비밀번호로는 관리자 화면에 들어오지 못한다(서버도 막는다).
 function canUseAdminScreen() {
@@ -188,6 +209,8 @@ var AdminView = (function () {
   // 명단 교체 탭: 학년도·시작주일, 읽은 줄, 미리 확인 결과, 붙여넣기 칸을 보일지, 보관 파일 주소
   var rep = { year: null, start: '', source: '', rows: null, preview: null, paste: false, pasteText: '', archiveUrl: '' };
   var previewSeq = 0;
+  // 출석 등급 탭: 대시보드 데이터(올해 전체), 등급 방식, 최소 기록 주
+  var grd = { data: null, method: 'ratio', minWeeks: GRADE_MIN_WEEKS, loading: false };
 
   function app() { return document.getElementById('app'); }
 
@@ -252,6 +275,7 @@ var AdminView = (function () {
     if (!data) app().innerHTML = '<h1>관리자 화면</h1><p class="loading">불러오는 중이에요</p>';
     var jobs = [callServer('getAdminData', token)];
     if (tab === 'exceptions') jobs.push(callServer('getExceptionData', token));
+    if (tab === 'grades' && !grd.loading) loadGrades();
     return Promise.all(jobs).then(function (results) {
       data = results[0];
       if (results[1]) exc = results[1];
@@ -287,6 +311,7 @@ var AdminView = (function () {
     if (tab === 'roster') html += rosterHtml();
     else if (tab === 'exceptions') html += exceptionsHtml();
     else if (tab === 'excluded') html += excludedHtml();
+    else if (tab === 'grades') html += gradesHtml();
     else html += replaceHtml();
     html += links();
     app().innerHTML = html;
@@ -367,6 +392,51 @@ var AdminView = (function () {
     return html;
   }
 
+  function gradesHtml() {
+    var html = '<p class="lead">올해 출석률로 학생을 A~E 등급으로 나눠 엑셀로 내려받아요. 반 배정할 때 쓰세요.</p>';
+    if (!grd.data) return html + '<p class="loading">불러오는 중이에요</p>';
+    var rows = dcGradeRows(grd.data, { method: grd.method, minWeeks: grd.minWeeks });
+    var counts = dcGradeCounts(rows);
+    html += '<label class="admin-label">나누는 방식<select class="dialog-input" data-act="grade-method">' + optionsHtml(GRADE_METHODS, grd.method) + '</select></label>' +
+      '<label class="admin-label">기록이 적은 학생은 등급 대신 \'기록 적음\'<select class="dialog-input" data-act="grade-min">' +
+      optionsHtml([0, 4, 8, 12].map(function (n) { return { value: String(n), label: n ? '출석+결석이 ' + n + '주 미만이면' : '모두 등급 매기기' }; }), String(grd.minWeeks)) + '</select></label>' +
+      '<h2 class="admin-h2">학생 ' + rows.length + '명 · ' + esc(formatShortDate(grd.data.최근주일)) + ' 주일까지</h2>' +
+      '<div class="grade-counts">' + Object.keys(counts).map(function (g) {
+        return '<div class="grade-count"><b>' + esc(g) + '</b><span>' + counts[g] + '명</span></div>';
+      }).join('') + '</div>' +
+      '<button type="button" class="btn btn-primary btn-block admin-gap" data-act="grade-download"' + (rows.length ? '' : ' disabled') + '>엑셀로 내려받기</button>' +
+      '<p class="admin-sub admin-gap">출석률 = 출석 ÷ (출석 + 결석). 미입력 주와 집계 제외 주는 빼고, 예외인정은 출석으로 세요. 명단 교체를 하면 출석 기록이 비워지니 그 전에 내려받아 두세요.</p>';
+    return html;
+  }
+
+  function loadGrades() {
+    grd.loading = true;
+    callServer('getDashboardData', adminKey.get()).then(function (result) {
+      grd.loading = false;
+      grd.data = result;
+      if (tab === 'grades') render();
+    }, function (err) { grd.loading = false; fail(err); });
+  }
+
+  // 엑셀 파일로 내려받는다. 엑셀 도구를 못 불러오면 CSV로 내려받는다(엑셀에서 열린다).
+  function downloadGrades() {
+    var aoa = dcGradeSheet(dcGradeRows(grd.data, { method: grd.method, minWeeks: grd.minWeeks }));
+    loadXlsx().then(function (XLSX) {
+      var book = XLSX.utils.book_new();
+      var sheet = XLSX.utils.aoa_to_sheet(aoa);
+      sheet['!cols'] = [{ wch: 12 }, { wch: 7 }, { wch: 12 }, { wch: 6 }, { wch: 6 }, { wch: 10 }, { wch: 9 }];
+      XLSX.utils.book_append_sheet(book, sheet, '출석 등급');
+      XLSX.writeFile(book, gradeFileName(grd.data, 'xlsx'));
+    }, function () {
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([gradeCsv(aoa)], { type: 'text/csv;charset=utf-8' }));
+      link.download = gradeFileName(grd.data, 'csv');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    });
+  }
+
   function replaceHtml() {
     if (rep.year === null) rep.year = String(Number(data.학년도) + 1);
     var html = '<p class="lead">새 학년 명단 엑셀 파일로 바꿔요. 지금 파일은 보관 파일로 복사해 두어요.</p>' +
@@ -407,6 +477,8 @@ var AdminView = (function () {
     if (act === 'pick-class') { classKey = event.target.value; render(); }
     else if (act === 'pick-exc-class') { excClass = event.target.value; render(); }
     else if (act === 'toggle-empty') { withEmpty = event.target.checked; render(); }
+    else if (act === 'grade-method') { grd.method = event.target.value; render(); }
+    else if (act === 'grade-min') { grd.minWeeks = Number(event.target.value); render(); }
     else if (act === 'rep-year') { rep.year = event.target.value.trim(); repPreview(); }
     else if (act === 'rep-start') { rep.start = event.target.value; repPreview(); }
     else if (act === 'rep-file') readFile(event.target.files && event.target.files[0]);
@@ -437,6 +509,7 @@ var AdminView = (function () {
     else if (act === 'cancel-exc') setException(id, date, false);
     else if (act === 'del-excluded') delExcluded(date);
     else if (act === 'rep-paste') readPaste();
+    else if (act === 'grade-download') downloadGrades();
     else if (act === 'rep-replace') replaceRoster();
   }
 
@@ -444,7 +517,11 @@ var AdminView = (function () {
     tab = id;
     store.set(ADMIN_TAB_KEY, id);
     hideError();
-    if (id === 'exceptions') reload(); else render();
+    if (id === 'exceptions') reload();
+    else {
+      render();
+      if (id === 'grades' && !grd.loading) loadGrades();
+    }
   }
 
   function addPerson() {

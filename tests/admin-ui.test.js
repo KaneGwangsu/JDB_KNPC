@@ -7,7 +7,7 @@ const person = (id, kind, name, cls, extra) => Object.assign(
   { 학생ID: id, 구분: kind, 이름: name, 표시이름: name, 학년: '1학년', 반: cls, 뺀주일: '', 장기결석: false }, extra);
 
 test('탭 목록', () => {
-  assert.deepEqual(plain(V.ADMIN_TABS).map(t => t.label), ['명단', '예외인정', '예외주차', '명단 교체']);
+  assert.deepEqual(plain(V.ADMIN_TABS).map(t => t.label), ['명단', '예외인정', '예외주차', '출석 등급', '명단 교체']);
 });
 test('관리자 열쇠는 App에 있다', () => {
   V.adminKey.clear();
@@ -113,4 +113,10 @@ test('tabBarHtml: 탭 3개, 지금 화면에 aria-current', () => {
   assert.match(html, /\?page=dashboard" aria-current="page"/);
   assert.ok(!/\?page=admin" aria-current/.test(html));
   assert.match(html, /출석 체크.*출석 현황.*관리/s);
+});
+test('gradeCsv: BOM, 쉼표·따옴표 감싸기, 줄마다 CRLF', () => {
+  assert.equal(V.gradeCsv([['이름', '반'], ['가"온', 'a,b'], [1, '']]), '\ufeff이름,반\r\n"가""온","a,b"\r\n1,\r\n');
+});
+test('gradeFileName', () => {
+  assert.equal(V.gradeFileName({ 학년도: '2026', 최근주일: '2026-10-18' }, 'xlsx'), '2026 출석 등급 (' + V.formatShortDate('2026-10-18') + '까지).xlsx');
 });

@@ -337,4 +337,67 @@ function dcRosterView(data, view, weeks) {
   return [teachersCard(), adminCard()].concat(
     data.classes.filter(function (c) { return c.kind === '학생'; }).map(function (c) { return classCard(c.key); }));
 }
+
+// ── 반 배정용 출석 등급 (관리 → 출석 등급) ──
+var DC_GRADE_LETTERS = ['A', 'B', 'C', 'D', 'E'];
+var DC_GRADE_CUTS = [90, 75, 50, 25]; // 점수 방식: A 90% 이상, B 75%, C 50%, D 25%, 그 아래 E
+var DC_GRADE_FEW = '기록 적음';
+
+function dcGradeByScore_(rate) {
+  for (var i = 0; i < DC_GRADE_CUTS.length; i++) if (rate >= DC_GRADE_CUTS[i]) return DC_GRADE_LETTERS[i];
+  return 'E';
+}
+
+// 지금 명단에 있는 학생의 학년도 전체 출석 등급.
+// opt.method: 'ratio'(출석률 순으로 20%씩 A~E, 같은 출석률은 같은 등급) / 'score'(DC_GRADE_CUTS)
+// opt.minWeeks: 출석+결석이 이보다 적으면 등급 대신 '기록 적음'
+// 등급 → 출석률 높은 순 → 반 순서 → 이름 순으로 돌려준다.
+function dcGradeRows(data, opt) {
+  var orderOf = dcClassOrder_(data);
+  var minWeeks = Math.max(0, Number(opt.minWeeks) || 0);
+  var rows = data.roster
+    .filter(function (p) { return p.role === '학생' && !dcIsRemoved_(data, p); })
+    .map(function (p) {
+      var c = dcCount(data, p, data.weeks);
+      return {
+        person: p, present: c.present, absent: c.total - c.present, total: c.total,
+        exact: c.total ? c.present / c.total : 0,
+        rate: c.total ? Math.round(c.present * 100 / c.total) : null,
+        grade: DC_GRADE_FEW,
+      };
+    });
+  var graded = rows.filter(function (r) { return r.total > 0 && r.total >= minWeeks; });
+  if (opt.method === 'score') {
+    graded.forEach(function (r) { r.grade = dcGradeByScore_(r.rate); });
+  } else {
+    graded.sort(function (a, b) { return b.exact - a.exact; });
+    var rank = 0;
+    graded.forEach(function (r, i) {
+      if (i === 0 || r.exact !== graded[i - 1].exact) rank = i;
+      r.grade = DC_GRADE_LETTERS[Math.floor(rank * DC_GRADE_LETTERS.length / graded.length)];
+    });
+  }
+  var gradeOrder = function (g) { var at = DC_GRADE_LETTERS.indexOf(g); return at < 0 ? DC_GRADE_LETTERS.length : at; };
+  return rows.sort(function (a, b) {
+    return (gradeOrder(a.grade) - gradeOrder(b.grade)) || (b.exact - a.exact) ||
+      (orderOf(a.person.cls) - orderOf(b.person.cls)) || dcText_(a.person.display, b.person.display) || dcText_(a.person.id, b.person.id);
+  });
+}
+
+// 등급별 인원 { A: n, ..., E: n, '기록 적음': n }
+function dcGradeCounts(rows) {
+  var out = {};
+  DC_GRADE_LETTERS.concat([DC_GRADE_FEW]).forEach(function (g) { out[g] = 0; });
+  rows.forEach(function (r) { out[r.grade] += 1; });
+  return out;
+}
+
+// 엑셀로 내려받을 표 (첫 줄이 열 이름)
+function dcGradeSheet(rows) {
+  var head = ['이름', '학년', '지금 반', '출석', '결석', '출석률(%)', '등급'];
+  return [head].concat(rows.map(function (r) {
+    var p = r.person;
+    return [p.display, p.grade ? p.grade + '학년' : '', p.cls, r.present, r.absent, r.rate === null ? '' : r.rate, r.grade];
+  }));
+}
 </script>
