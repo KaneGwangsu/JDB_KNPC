@@ -338,7 +338,7 @@ function dcRosterView(data, view, weeks) {
     data.classes.filter(function (c) { return c.kind === '학생'; }).map(function (c) { return classCard(c.key); }));
 }
 
-// ── 반 배정용 출석 등급 (관리 → 출석 등급) ──
+// ── 반 배정용 출석 그룹 (관리 → 출석 그룹) ──
 var DC_GRADE_LETTERS = ['A', 'B', 'C', 'D', 'E'];
 var DC_GRADE_CUTS = [90, 75, 50, 25]; // 점수 방식: A 90% 이상, B 75%, C 50%, D 25%, 그 아래 E
 var DC_GRADE_FEW = '기록 적음';
@@ -348,10 +348,10 @@ function dcGradeByScore_(rate) {
   return 'E';
 }
 
-// 지금 명단에 있는 학생의 학년도 전체 출석 등급.
-// opt.method: 'ratio'(출석률 순으로 20%씩 A~E, 같은 출석률은 같은 등급) / 'score'(DC_GRADE_CUTS)
-// opt.minWeeks: 출석+결석이 이보다 적으면 등급 대신 '기록 적음'
-// 등급 → 출석률 높은 순 → 반 순서 → 이름 순으로 돌려준다.
+// 지금 명단에 있는 학생의 학년도 전체 출석 그룹.
+// opt.method: 'ratio'(출석률 순으로 20%씩 A~E, 같은 출석률은 같은 그룹) / 'score'(DC_GRADE_CUTS)
+// opt.minWeeks: 출석+결석이 이보다 적으면 그룹 대신 '기록 적음'
+// 그룹 → 출석률 높은 순 → 반 순서 → 이름 순으로 돌려준다.
 function dcGradeRows(data, opt) {
   var orderOf = dcClassOrder_(data);
   var minWeeks = Math.max(0, Number(opt.minWeeks) || 0);
@@ -384,7 +384,7 @@ function dcGradeRows(data, opt) {
   });
 }
 
-// 등급별 인원 { A: n, ..., E: n, '기록 적음': n }
+// 그룹별 인원 { A: n, ..., E: n, '기록 적음': n }
 function dcGradeCounts(rows) {
   var out = {};
   DC_GRADE_LETTERS.concat([DC_GRADE_FEW]).forEach(function (g) { out[g] = 0; });
@@ -394,7 +394,7 @@ function dcGradeCounts(rows) {
 
 // 엑셀로 내려받을 표 (첫 줄이 열 이름)
 function dcGradeSheet(rows) {
-  var head = ['이름', '학년', '지금 반', '출석', '결석', '출석률(%)', '등급'];
+  var head = ['이름', '학년', '지금 반', '출석', '결석', '출석률(%)', '그룹'];
   return [head].concat(rows.map(function (r) {
     var p = r.person;
     return [p.display, p.grade ? p.grade + '학년' : '', p.cls, r.present, r.absent, r.rate === null ? '' : r.rate, r.grade];

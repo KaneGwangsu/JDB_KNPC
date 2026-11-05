@@ -6,7 +6,7 @@ var ADMIN_TABS = [
   { id: 'roster', label: '명단' },
   { id: 'exceptions', label: '예외인정' },
   { id: 'excluded', label: '예외주차' },
-  { id: 'grades', label: '출석 등급' },
+  { id: 'grades', label: '출석 그룹' },
   { id: 'replace', label: '명단 교체' },
 ];
 var ADMIN_TAB_KEY = 'admin.tab';
@@ -20,9 +20,9 @@ var GRADE_METHODS = [
 ];
 var GRADE_MIN_WEEKS = 8;
 
-// 내려받을 파일 이름: "2026 출석 등급 (10월 18일까지).xlsx"
+// 내려받을 파일 이름: "2026 출석 그룹 (10월 18일까지).xlsx"
 function gradeFileName(data, ext) {
-  return data.학년도 + ' 출석 등급 (' + formatShortDate(data.최근주일) + '까지).' + ext;
+  return data.학년도 + ' 출석 그룹 (' + formatShortDate(data.최근주일) + '까지).' + ext;
 }
 
 // 엑셀 도구를 못 불러올 때 쓰는 CSV. 엑셀이 한글을 읽도록 맨 앞에 BOM을 붙인다.
@@ -209,7 +209,7 @@ var AdminView = (function () {
   // 명단 교체 탭: 학년도·시작주일, 읽은 줄, 미리 확인 결과, 붙여넣기 칸을 보일지, 보관 파일 주소
   var rep = { year: null, start: '', source: '', rows: null, preview: null, paste: false, pasteText: '', archiveUrl: '' };
   var previewSeq = 0;
-  // 출석 등급 탭: 대시보드 데이터(올해 전체), 등급 방식, 최소 기록 주
+  // 출석 그룹 탭: 대시보드 데이터(올해 전체), 그룹 방식, 최소 기록 주
   var grd = { data: null, method: 'ratio', minWeeks: GRADE_MIN_WEEKS, loading: false };
 
   function app() { return document.getElementById('app'); }
@@ -393,13 +393,13 @@ var AdminView = (function () {
   }
 
   function gradesHtml() {
-    var html = '<p class="lead">올해 출석률로 학생을 A~E 등급으로 나눠 엑셀로 내려받아요. 반 배정할 때 쓰세요.</p>';
+    var html = '<p class="lead">올해 출석률로 학생을 A~E 그룹으로 나눠 엑셀로 내려받아요. 반 배정할 때 쓰세요.</p>';
     if (!grd.data) return html + '<p class="loading">불러오는 중이에요</p>';
     var rows = dcGradeRows(grd.data, { method: grd.method, minWeeks: grd.minWeeks });
     var counts = dcGradeCounts(rows);
     html += '<label class="admin-label">나누는 방식<select class="dialog-input" data-act="grade-method">' + optionsHtml(GRADE_METHODS, grd.method) + '</select></label>' +
-      '<label class="admin-label">기록이 적은 학생은 등급 대신 \'기록 적음\'<select class="dialog-input" data-act="grade-min">' +
-      optionsHtml([0, 4, 8, 12].map(function (n) { return { value: String(n), label: n ? '출석+결석이 ' + n + '주 미만이면' : '모두 등급 매기기' }; }), String(grd.minWeeks)) + '</select></label>' +
+      '<label class="admin-label">기록이 적은 학생은 그룹 대신 \'기록 적음\'<select class="dialog-input" data-act="grade-min">' +
+      optionsHtml([0, 4, 8, 12].map(function (n) { return { value: String(n), label: n ? '출석+결석이 ' + n + '주 미만이면' : '모두 그룹에 넣기' }; }), String(grd.minWeeks)) + '</select></label>' +
       '<h2 class="admin-h2">학생 ' + rows.length + '명 · ' + esc(formatShortDate(grd.data.최근주일)) + ' 주일까지</h2>' +
       '<div class="grade-counts">' + Object.keys(counts).map(function (g) {
         return '<div class="grade-count"><b>' + esc(g) + '</b><span>' + counts[g] + '명</span></div>';
@@ -425,7 +425,7 @@ var AdminView = (function () {
       var book = XLSX.utils.book_new();
       var sheet = XLSX.utils.aoa_to_sheet(aoa);
       sheet['!cols'] = [{ wch: 12 }, { wch: 7 }, { wch: 12 }, { wch: 6 }, { wch: 6 }, { wch: 10 }, { wch: 9 }];
-      XLSX.utils.book_append_sheet(book, sheet, '출석 등급');
+      XLSX.utils.book_append_sheet(book, sheet, '출석 그룹');
       XLSX.writeFile(book, gradeFileName(grd.data, 'xlsx'));
     }, function () {
       var link = document.createElement('a');

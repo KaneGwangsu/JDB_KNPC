@@ -15,7 +15,7 @@ function makeData(people) {
   return { weeks, excluded: [], 최근주일: weeks[9], classes: [{ key: '1학년 1반', grade: 1, kind: '학생' }, { key: '행정팀', grade: null, kind: '행정교사' }], roster };
 }
 
-test('비율 방식: 출석률 순으로 20%씩, 같은 출석률은 같은 등급', () => {
+test('비율 방식: 출석률 순으로 20%씩, 같은 출석률은 같은 그룹', () => {
   const data = makeData([10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(present => ({ present })));
   const rows = plain(C.dcGradeRows(data, { method: 'ratio', minWeeks: 0 }));
   assert.deepEqual(rows.map(r => r.grade), ['A', 'A', 'B', 'B', 'C', 'C', 'D', 'D', 'E', 'E']);
@@ -53,7 +53,7 @@ test('집계 제외 주는 세지 않는다', () => {
 test('dcGradeSheet: 열 이름 + 한 사람 한 줄', () => {
   const rows = C.dcGradeRows(makeData([{ present: 8, name: '가온' }, { present: 0, total: 0, name: '나래' }]), { method: 'score' });
   assert.deepEqual(plain(C.dcGradeSheet(rows)), [
-    ['이름', '학년', '지금 반', '출석', '결석', '출석률(%)', '등급'],
+    ['이름', '학년', '지금 반', '출석', '결석', '출석률(%)', '그룹'],
     ['가온', '1학년', '1학년 1반', 8, 2, 80, 'B'],
     ['나래', '1학년', '1학년 1반', 0, 0, '', '기록 적음'],
   ]);
