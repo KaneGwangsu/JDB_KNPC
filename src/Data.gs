@@ -21,6 +21,10 @@ function withLock_(fn) { return backend_().withLock(fn); }
 function todayKey_() { return backend_().todayKey(); }
 function nowStamp_() { return backend_().nowStamp(); }
 function getSecret_(name) { return backend_().getSecret(name); }
+function setSecret_(name, value) { return backend_().setSecret(name, value); }
+function nowMs_() { return backend_().nowMs(); }
+// HMAC-SHA256 서명 (웹에 안전한 base64)
+function sign_(text, key) { return backend_().sign(text, key); }
 function cacheGet_(key) { return backend_().cacheGet(key); }
 function cachePut_(key, value, seconds) { return backend_().cachePut(key, value, seconds); }
 function cacheRemove_(key) { return backend_().cacheRemove(key); }
@@ -202,6 +206,11 @@ function createSheetBackend_() {
     todayKey: function () { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'); },
     nowStamp: function () { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'); },
     getSecret: function (name) { return PropertiesService.getScriptProperties().getProperty(name); },
+    setSecret: function (name, value) { PropertiesService.getScriptProperties().setProperty(name, value); },
+    nowMs: function () { return Date.now(); },
+    sign: function (text, key) {
+      return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(text, key, Utilities.Charset.UTF_8)).replace(/=+$/, '');
+    },
     cacheGet: function (key) { return CacheService.getScriptCache().get(key); },
     cachePut: function (key, value, seconds) { CacheService.getScriptCache().put(key, value, seconds); },
     cacheRemove: function (key) { CacheService.getScriptCache().remove(key); },

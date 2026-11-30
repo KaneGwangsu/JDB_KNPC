@@ -120,3 +120,18 @@ test('gradeCsv: BOM, 쉼표·따옴표 감싸기, 줄마다 CRLF', () => {
 test('gradeFileName', () => {
   assert.equal(V.gradeFileName({ 학년도: '2026', 최근주일: '2026-10-18' }, 'xlsx'), '2026 출석 그룹 (' + V.formatShortDate('2026-10-18') + '까지).xlsx');
 });
+test('isBusyError: 저장 잠금·동시 실행 초과만 다시 보낸다', () => {
+  assert.equal(V.isBusyError('다른 선생님이 저장 중이에요. 잠시 후 다시 눌러 주세요.'), true);
+  assert.equal(V.isBusyError('Exception: Too many simultaneous invocations: Spreadsheets'), true);
+  assert.equal(V.isBusyError('Service invoked too many times for one day'), true);
+  assert.equal(V.isBusyError('비밀번호를 30번 틀려서 10분 동안 막혔어요. 잠시 후 다시 해 주세요.'), false);
+  assert.equal(V.isBusyError('다시 로그인해 주세요'), false);
+});
+test('hasRole: 높은 역할은 낮은 역할의 일을 한다', () => {
+  V.adminKey.set('m', 'member');
+  assert.deepEqual([V.hasRole('member'), V.hasRole('viewer'), V.hasRole('admin')], [true, false, false]);
+  V.adminKey.set('v', 'viewer');
+  assert.deepEqual([V.hasRole('member'), V.hasRole('viewer'), V.hasRole('admin')], [true, true, false]);
+  V.adminKey.clear();
+  assert.equal(V.hasRole('member'), false);
+});

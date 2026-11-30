@@ -41,7 +41,7 @@ function canUseAdminScreen() {
 }
 
 function isReloginError(err) {
-  return !!err && err.message === '다시 로그인해 주세요';
+  return !!err && err.message === RELOGIN_MESSAGE;
 }
 
 // 입력한 이름의 앞뒤 공백을 지우고 안쪽 공백은 하나로 줄인다 (서버 cleanName_과 같은 규칙).

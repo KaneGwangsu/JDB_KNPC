@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { asMember } = require('./helpers/member');
 
 const R = load(['src/Rules.gs']);
 const D = '2026-10-18';
@@ -25,7 +26,7 @@ function fresh() {
   const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'dev/fake-data.js']);
   ctx.DB_BACKEND = ctx.createFakeBackend({}, { today: '2026-10-24', now: '2026-10-24 15:00', secrets: { ADMIN_PASSWORD: 'pw1234', VIEWER_PASSWORD: 'view1234' } });
   ctx.loadTestData_();
-  return ctx;
+  return asMember(ctx);
 }
 const viewer = ctx => ctx.adminLogin('view1234').token;
 const rowsOn = (ctx, date) => ctx.readTable_('출석').filter(a => a.날짜 === date);

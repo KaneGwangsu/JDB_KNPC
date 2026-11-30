@@ -1,12 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { asMember } = require('./helpers/member');
 
 function fresh() {
   const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'src/AdminApi.gs', 'dev/fake-data.js']);
   ctx.DB_BACKEND = ctx.createFakeBackend({}, { today: '2026-10-24', now: '2026-10-24 15:00', secrets: { ADMIN_PASSWORD: 'pw1234', VIEWER_PASSWORD: 'view1234' } });
   ctx.loadTestData_();
-  return ctx;
+  return asMember(ctx);
 }
 // 대시보드는 열람 이상 열쇠가 있어야 열린다. 한 번 받은 열쇠를 다시 쓴다.
 const T = ctx => ctx._token || (ctx._token = ctx.adminLogin('pw1234').token);

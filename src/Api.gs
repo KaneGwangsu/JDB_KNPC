@@ -29,7 +29,8 @@ function rosterData_() {
   return { students: readTable_('학생'), history: readTable_('변경이력'), attendance: readTable_('출석') };
 }
 
-function getAppInfo() {
+function getAppInfo(token) {
+  requireMember_(token);
   var settings = readSettings_();
   var sunday = defaultSunday(todayKey_());
   return {
@@ -42,7 +43,8 @@ function getAppInfo() {
   };
 }
 
-function getClassSheet(classKey, dateKey) {
+function getClassSheet(token, classKey, dateKey) {
+  requireMember_(token);
   var cls = findClass_(classKey);
   checkSunday_(dateKey);
   var excludedRows = excludedWeeks_();
@@ -75,7 +77,8 @@ function exceptionCounts_(attendance, startSunday, skipDate) {
 }
 
 // 잠금 안에서 표를 새로 읽어, 두 휴대폰이 같은 반을 저장해도 한 학생의 한 주일은 한 줄로 남게 한다.
-function saveClassSheet(classKey, dateKey, entries) {
+function saveClassSheet(token, classKey, dateKey, entries) {
+  requireMember_(token);
   var result = withLock_(function () {
     findClass_(classKey);
     checkSunday_(dateKey);
@@ -105,7 +108,8 @@ function saveClassSheet(classKey, dateKey, entries) {
 }
 
 // 담임이 출석 화면에서 새 친구를 그 주일부터 명단에 넣는다. 학년이 정해진 반은 반의 학년을 쓴다.
-function addNewFriend(classKey, dateKey, name, grade) {
+function addNewFriend(token, classKey, dateKey, name, grade) {
+  requireMember_(token);
   var result = withLock_(function () {
     var cls = findClass_(classKey);
     var settings = readSettings_();
@@ -137,7 +141,7 @@ function allRosters_(data, classes, dateKey) {
 }
 
 function getAllClassesSheet(token, dateKey) {
-  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   checkSunday_(dateKey);
   var excludedRows = excludedWeeks_();
   var excluded = excludedRows.find(function (e) { return e.날짜 === dateKey; });
@@ -156,7 +160,7 @@ function getAllClassesSheet(token, dateKey) {
 }
 
 function saveBulkAttendance(token, dateKey, ids) {
-  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   var result = withLock_(function () {
     checkSunday_(dateKey);
     var data = rosterData_();
@@ -184,7 +188,7 @@ function saveBulkAttendance(token, dateKey, ids) {
 // 올해 데이터를 한 번에 보내고 계산은 화면(DashCalc.html)에서 한다. 관리자·열람 열쇠가 있어야 하고, 결석 사유는 넣지 않는다.
 
 function getDashboardData(token) {
-  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   var gen = dashGen_();
   var cached = readDashCache_(gen);
   if (cached) return cached;
@@ -204,6 +208,6 @@ function getDashboardData(token) {
 
 // 결석 사유는 관리자·열람 열쇠를 서버에서 확인한 뒤에만 보낸다.
 function getAbsenceReasons(token) {
-  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   return buildAbsenceReasons(readTable_('학생'), readTable_('출석'), readSettings_().시작주일);
 }

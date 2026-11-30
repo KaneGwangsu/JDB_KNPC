@@ -5,7 +5,7 @@
 var ADMIN_DATE_MESSAGE = '학년도 안의 주일을 골라 주세요';
 
 function requireAdmin_(token) {
-  if (!isAdminToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isAdminToken_(token)) throw new Error(RELOGIN_MESSAGE);
 }
 
 // 날짜 인자는 모두 학년도 안의 지난(또는 이번) 주일이어야 한다.

@@ -270,7 +270,7 @@ var AttendanceView = (function () {
   function openBulk(dateKey) {
     hideError();
     bulk = { date: dateKey, data: null, checked: {}, query: '', open: {}, saving: false };
-    if (!adminKey.get()) { renderBulkLogin(''); return; }
+    if (!hasRole('viewer')) { renderBulkLogin(''); return; }
     loadBulk();
   }
 
@@ -287,9 +287,9 @@ var AttendanceView = (function () {
   }
 
   function bulkFail(err, retry) {
-    if (err.message === '다시 로그인해 주세요') {
+    if (err.message === RELOGIN_MESSAGE) {
       adminKey.clear();
-      renderBulkLogin('로그인이 끝났어요. 다시 비밀번호를 넣어 주세요.');
+      renderGate('비밀번호가 바뀌었어요. 다시 넣어 주세요.');
       return;
     }
     if (retry) renderMessage(err.message, retry);
@@ -431,6 +431,7 @@ var AttendanceView = (function () {
     if (!password) return;
     hideError();
     callServer('adminLogin', password).then(function (result) {
+      if (result.role === 'member') { renderBulkLogin('행정팀 비밀번호(열람용 또는 관리자)를 넣어 주세요.'); return; }
       adminKey.set(result.token, result.role);
       loadBulk();
     }, function (err) { showError(err.message); });
@@ -504,7 +505,7 @@ var AttendanceView = (function () {
     snapshot = [];
     var token = ++loadToken;
     renderLoading();
-    callServer('getClassSheet', nextClass, nextDate).then(function (result) {
+    callServer('getClassSheet', adminKey.get(), nextClass, nextDate).then(function (result) {
       if (token !== loadToken) return;
       sheet = result;
       members = result.members;
@@ -512,6 +513,7 @@ var AttendanceView = (function () {
       renderSheet();
     }, function (err) {
       if (token !== loadToken) return;
+      if (handleRelogin(err)) return;
       if (/없는 반이에요/.test(err.message)) {
         store.set(LAST_CLASS_KEY, '');
         renderClassPicker();
@@ -551,12 +553,13 @@ var AttendanceView = (function () {
       var sent = members.map(function (m) { return Object.assign({}, m); });
       hideError();
       setSaving(true);
-      callServer('saveClassSheet', sentClass, sentDate, toEntries(sent)).then(function (result) {
+      callServer('saveClassSheet', adminKey.get(), sentClass, sentDate, toEntries(sent)).then(function (result) {
         setSaving(false);
         if (sentClass === classKey && sentDate === date) snapshot = sent;
         showSaved(savedMessage(sentClass, sentDate, result.saved));
       }, function (err) {
         setSaving(false);
+        if (handleRelogin(err)) return;
         showError(err.message, save);
       });
     });
@@ -581,8 +584,8 @@ var AttendanceView = (function () {
     }).then(function (picked) {
       if (!picked) return;
       hideError();
-      return callServer('addNewFriend', sentClass, sentDate, picked.name, picked.grade).then(function () {
-        return callServer('getClassSheet', sentClass, sentDate);
+      return callServer('addNewFriend', adminKey.get(), sentClass, sentDate, picked.name, picked.grade).then(function () {
+        return callServer('getClassSheet', adminKey.get(), sentClass, sentDate);
       }).then(function (result) {
         if (sentClass !== classKey || sentDate !== date) return;
         var known = {};
@@ -594,6 +597,7 @@ var AttendanceView = (function () {
         showSaved('명단에 넣었어요');
       });
     }).catch(function (err) {
+      if (handleRelogin(err)) return;
       showError(err.message);
     });
   }
@@ -706,7 +710,7 @@ var AttendanceView = (function () {
   function start() {
     bind();
     renderLoading();
-    callServer('getAppInfo').then(function (result) {
+    callServer('getAppInfo', adminKey.get()).then(function (result) {
       info = result;
       if (!info.classes.length) { renderMessage('아직 명단이 없어요. 관리자에게 알려 주세요.'); return; }
       if (!info.sundays.length) { renderMessage('아직 출석을 받을 주일이 없어요.'); return; }
@@ -714,6 +718,7 @@ var AttendanceView = (function () {
       if (first) openSheet(first, info.defaultSunday);
       else renderClassPicker();
     }, function (err) {
+      if (handleRelogin(err)) return;
       renderMessage(err.message, start);
     });
   }

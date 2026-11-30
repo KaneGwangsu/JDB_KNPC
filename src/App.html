@@ -32,8 +32,16 @@ function pageUrl(page) {
 }
 
 // google.script.run을 Promise로 감싼다. 30초 안에 답이 없으면 연결 문제로 본다.
-function callServer(name) {
-  var args = Array.prototype.slice.call(arguments, 1);
+// 동시에 사람이 몰려 서버가 바쁘다고 하면(저장 잠금 대기 초과, 동시 실행 초과) 조금 기다렸다가 저절로 다시 보낸다.
+// 이런 오류는 서버가 아무것도 하지 않은 채 돌려보낸 것이라 다시 보내도 두 번 저장되지 않는다.
+var RETRY_DELAYS_MS = [1500, 3000, 6000];
+var RELOGIN_MESSAGE = '다시 로그인해 주세요';
+
+function isBusyError(message) {
+  return /저장 중이에요|simultaneous|too many times|Too many/i.test(String(message || ''));
+}
+
+function callServerOnce(name, args) {
   return new Promise(function (resolve, reject) {
     var finished = false;
     var finish = function (fn, value) {
@@ -49,6 +57,23 @@ function callServer(name) {
         finish(reject, new Error(cleanErrorMessage(error && error.message ? error.message : error)));
       });
     runner[name].apply(runner, args);
+  });
+}
+
+function callServer(name) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  var attempt = 0;
+  return new Promise(function (resolve, reject) {
+    var run = function () {
+      callServerOnce(name, args).then(resolve, function (err) {
+        if (isBusyError(err.message) && attempt < RETRY_DELAYS_MS.length) {
+          setTimeout(run, RETRY_DELAYS_MS[attempt++] + Math.floor(Math.random() * 1000));
+          return;
+        }
+        reject(err);
+      });
+    };
+    run();
   });
 }
 
@@ -143,6 +168,9 @@ var store = {
   set: function (key, value) {
     try { window.localStorage.setItem(key, value); } catch (e) { /* 저장 못 해도 화면은 그대로 쓴다 */ }
   },
+  remove: function (key) {
+    try { window.localStorage.removeItem(key); } catch (e) { /* 없어도 그만 */ }
+  },
 };
 
 // 창을 닫으면 지워지는 저장소 (관리자 열쇠용).
@@ -161,30 +189,75 @@ var sessionStore = {
 var ADMIN_TOKEN_KEY = 'admin.token';
 var ADMIN_ROLE_KEY = 'admin.role';
 
-// 로그인 열쇠와 역할(admin 관리자 / viewer 열람). 브라우저 저장소가 막혀 있어도 이 화면을 연 동안은 기억한다.
+// 로그인 열쇠와 역할(member 첫 화면 / viewer 열람 / admin 관리자).
+// 휴대폰(브라우저)에 저장해 두어 다음에 열 때 다시 묻지 않는다. 저장소가 막혀 있어도 이 화면을 연 동안은 기억한다.
+var ROLE_LEVEL = { member: 1, viewer: 2, admin: 3 };
 var adminKey = (function () {
   var memory = null;
   var memoryRole = null;
   return {
-    get: function () { return memory || sessionStore.get(ADMIN_TOKEN_KEY); },
+    get: function () { return memory || store.get(ADMIN_TOKEN_KEY); },
     role: function () {
       if (!this.get()) return null;
-      return memoryRole || sessionStore.get(ADMIN_ROLE_KEY) || 'admin';
+      return memoryRole || store.get(ADMIN_ROLE_KEY) || 'admin';
     },
     set: function (token, role) {
       memory = token;
       memoryRole = role || 'admin';
-      sessionStore.set(ADMIN_TOKEN_KEY, token);
-      sessionStore.set(ADMIN_ROLE_KEY, memoryRole);
+      store.set(ADMIN_TOKEN_KEY, token);
+      store.set(ADMIN_ROLE_KEY, memoryRole);
     },
     clear: function () {
       memory = null;
       memoryRole = null;
-      sessionStore.remove(ADMIN_TOKEN_KEY);
-      sessionStore.remove(ADMIN_ROLE_KEY);
+      store.remove(ADMIN_TOKEN_KEY);
+      store.remove(ADMIN_ROLE_KEY);
     },
   };
 })();
+
+// 지금 열쇠가 그 역할 이상인가
+function hasRole(role) {
+  var have = adminKey.role();
+  return !!have && (ROLE_LEVEL[have] || 0) >= ROLE_LEVEL[role];
+}
+
+// 첫 화면: 비밀번호 하나(첫 화면·열람용·관리자 중 아무것이나). 맞으면 이 휴대폰에 기억하고 원래 화면으로 간다.
+function renderGate(message) {
+  var bar = document.getElementById('tabbar');
+  if (bar) bar.innerHTML = '';
+  document.body.classList.remove('dash-page');
+  var root = document.getElementById('app');
+  root.className = 'app';
+  root.innerHTML = '<div class="gate"><h1>중등부 출석부</h1>' +
+    '<form class="admin-login" data-form="gate">' +
+    '<p class="lead">비밀번호를 넣어 주세요</p>' +
+    (message ? '<p class="notice">' + esc(message) + '</p>' : '') +
+    '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="비밀번호">' +
+    '<button type="submit" class="btn btn-primary btn-block admin-gap">들어가기</button>' +
+    '<p class="admin-sub admin-gap">한 번 넣으면 이 휴대폰에 기억해서 다음부터는 묻지 않아요.</p></form></div>';
+  var form = root.querySelector('form');
+  var input = root.querySelector('input');
+  form.onsubmit = function (event) {
+    event.preventDefault();
+    var password = input.value;
+    if (!password) { input.focus(); return; }
+    hideError();
+    callServer('adminLogin', password).then(function (result) {
+      adminKey.set(result.token, result.role);
+      startApp();
+    }, function (err) { renderGate(err.message); });
+  };
+  if (input) input.focus();
+}
+
+// 열쇠가 더는 맞지 않으면(비밀번호를 바꾼 경우 등) 지우고 첫 화면으로. 그런 오류였으면 true.
+function handleRelogin(err) {
+  if (!err || err.message !== RELOGIN_MESSAGE) return false;
+  adminKey.clear();
+  renderGate('비밀번호가 바뀌었어요. 다시 넣어 주세요.');
+  return true;
+}
 
 // 화면 아래 탭 바: 출석 체크 / 출석 현황 / 관리. 지금 화면에 aria-current를 단다.
 var TAB_ICONS = {
@@ -206,6 +279,7 @@ function tabBarHtml(current) {
 }
 
 function startApp() {
+  if (!adminKey.get()) { renderGate(''); return; }
   var bar = document.getElementById('tabbar');
   if (bar) bar.innerHTML = tabBarHtml(PAGE);
   if (PAGE === 'attendance') {

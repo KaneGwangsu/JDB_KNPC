@@ -1,14 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { asMember } = require('./helpers/member');
 const d = plain(load(['src/Rules.gs', 'src/TestData.gs']).buildTestData('2026-10-18', 8, 20261024));
 const W8 = '2026-10-18';
 
 function fresh() {
-  const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Api.gs', 'dev/fake-data.js']);
+  const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'dev/fake-data.js']);
   ctx.DB_BACKEND = ctx.createFakeBackend({}, { today: '2026-10-24', now: '2026-10-24 15:00' });
   ctx.loadTestData_();
-  return ctx;
+  return asMember(ctx);
 }
 const rowsOf = (ctx, 반, 날짜) => ctx.readTable_('출석').filter(a => a.반 === 반 && a.날짜 === 날짜);
 
@@ -128,4 +129,13 @@ test('addNewFriend: 그 주부터 명단에 들어가고 이력이 남는다', (
   assert.notEqual(r2.학생ID, r.학생ID);
   assert.throws(() => ctx.addNewFriend('새친구반', W8, '가', ''), /학년을 골라 주세요/);
   assert.throws(() => ctx.addNewFriend('행정팀', W8, '가', ''), /없는 반이에요/);
+});
+test('출석 화면 함수는 첫 화면 열쇠가 없으면 막는다', () => {
+  const ctx = load(['src/Rules.gs', 'src/TestData.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'dev/fake-data.js']);
+  ctx.DB_BACKEND = ctx.createFakeBackend({}, { today: '2026-10-24', now: '2026-10-24 15:00', secrets: { ENTRY_PASSWORD: 'e1' } });
+  ctx.loadTestData_();
+  for (const call of [() => ctx.getAppInfo(''), () => ctx.getClassSheet('x', '1학년 1반', W8), () => ctx.saveClassSheet(null, '1학년 1반', W8, []), () => ctx.addNewFriend('', '1학년 1반', W8, '가', '')]) {
+    assert.throws(call, { message: '다시 로그인해 주세요' });
+  }
+  assert.ok(plain(ctx.getAppInfo(ctx.adminLogin('e1').token)).classes.length > 0);
 });
