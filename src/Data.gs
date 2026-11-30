@@ -31,7 +31,7 @@ function cacheRemove_(key) { return backend_().cacheRemove(key); }
 function newToken_() { return backend_().newToken(); }
 // 지금 스프레드시트 파일을 같은 폴더에 복사하고 복사본 주소를 돌려준다 (명단 교체 전 보관용).
 function copySpreadsheet_(name) { return backend_().copySpreadsheet(name); }
-// 게시판 사진: 드라이브 폴더에 저장·읽기·휴지통. data는 base64 글자.
+// 게시판 사진·첨부 파일: 드라이브 폴더에 저장·읽기·휴지통. data는 base64 글자.
 function savePhoto_(data, mime, name) { return backend_().savePhoto(data, mime, name); }
 function readPhoto_(id) { return backend_().readPhoto(id); }
 function trashPhoto_(id) { return backend_().trashPhoto(id); }
@@ -230,7 +230,7 @@ function createSheetBackend_() {
       if (!folder) {
         var parents = DriveApp.getFileById(ss.getId()).getParents();
         var parent = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
-        folder = parent.createFolder('출석부 게시판 사진');
+        folder = parent.createFolder('출석부 게시판 첨부');
         props.setProperty('BOARD_FOLDER_ID', folder.getId());
       }
       return folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name)).getId();

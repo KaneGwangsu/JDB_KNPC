@@ -1,13 +1,30 @@
 <script>
-// 게시판(?page=board): 위쪽 탭으로 게시판(전체 공지, 행정팀 공지, 관리자가 더한 것)을 고르고 글을 읽는다.
-// 관리자는 글쓰기·고치기·지우기와 게시판 관리(추가, 이름·보기 바꾸기, 순서, 지우기)를 한다.
+// 게시판(?page=board): 위쪽 탭(전체 공지 = 모두 한꺼번에 / 교사 공지 / 행정 공지)으로 글을 걸러 본다.
+// 첫 화면 비밀번호가 있으면 누구나 쓴다. 자기 휴대폰으로 쓴 글은 고칠 수 있고, 지우기는 관리자만 한다.
+// 사진과 함께 PDF·워드·한글·엑셀·파워포인트·txt 파일을 붙일 수 있다(글마다 5개, 하나에 10MB).
 // 사진은 올리기 전에 휴대폰에서 줄이고, 볼 때는 서버에서 비밀번호를 확인한 뒤 받아 온다. 누르면 크게 보인다.
+// 빠르게: 지난번 글 목록과 작은 사진을 휴대폰에 저장해 두고 먼저 보여 준 뒤, 새 목록을 받아 바꾼다.
 
 var BOARD_TAB_KEY = 'board.tab';
+var BOARD_DATA_KEY = 'board.data';
+var BOARD_AUTHOR_KEY = 'board.author';
+var BOARD_DEVICE_KEY = 'board.device';
+var BOARD_THUMBS_KEY = 'board.thumbs';
+var BOARD_THUMB_KEEP = 40;
+var BOARD_PHOTO_BATCH = 12;
 var BOARD_PHOTO_FULL = { max: 1600, quality: 0.82 };
 var BOARD_PHOTO_THUMB = { max: 480, quality: 0.72 };
 var BOARD_MAX_PHOTOS = 10;
-var BOARD_VIEW_LABELS = { 모두: '모두 보기', 행정팀: '행정팀만 (열람용·관리자 비밀번호)' };
+var BOARD_MAX_FILES = 5;
+var BOARD_FILE_MAX_BYTES = 10 * 1024 * 1024;
+var BOARD_FILE_ACCEPT = '.pdf,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.ppt,.pptx,.txt';
+var BOARD_FILE_ICONS = { pdf: 'PDF', doc: 'W', docx: 'W', hwp: '한', hwpx: '한', xls: 'X', xlsx: 'X', ppt: 'P', pptx: 'P', txt: 'T' };
+var BOARD_FILTERS = [
+  { id: 'all', label: '전체 공지' },
+  { id: '교사', label: '교사 공지' },
+  { id: '행정', label: '행정 공지' },
+];
+var BOARD_KIND_LABELS = { 교사: '교사 공지', 행정: '행정 공지' };
 
 // "data:image/jpeg;base64,AAAA" → "AAAA"
 function stripDataUrl(url) {
@@ -16,7 +33,7 @@ function stripDataUrl(url) {
   return at < 0 ? '' : text.slice(at + 7);
 }
 
-// 글 아래 작은 글씨: "11월 29일 오전 10:05" (+ " · 고침")
+// "11월 29일 오전 10:05" (+ " · 고침")
 function postMeta(post) {
   var stamp = String(post.작성일시 || '');
   var parts = stamp.split(' ');
@@ -34,11 +51,69 @@ function postBodyHtml(text) {
   return esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a class="post-link" href="$1" target="_blank" rel="noopener">$1</a>');
 }
 
-// 지금 고를 게시판: 저장해 둔 것이 있으면 그것, 없으면 맨 앞
-function pickBoard(boards, saved) {
-  if (boards.some(function (b) { return b.게시판ID === saved; })) return saved;
-  return boards.length ? boards[0].게시판ID : '';
+// 파일 이름의 확장자(소문자). 받는 종류가 아니면 ''.
+function fileExt(name) {
+  var m = /\.([A-Za-z0-9]+)$/.exec(String(name || ''));
+  var ext = m ? m[1].toLowerCase() : '';
+  return Object.prototype.hasOwnProperty.call(BOARD_FILE_ICONS, ext) ? ext : '';
 }
+
+// 1234567 → "1.2MB", 3000 → "3KB"
+function formatBytes(n) {
+  var size = Number(n) || 0;
+  if (size < 1024 * 1024) return Math.max(1, Math.round(size / 1024)) + 'KB';
+  return (size / 1024 / 1024).toFixed(1) + 'MB';
+}
+
+// 파일 → base64 글자
+function readFileBase64(file) {
+  return new Promise(function (resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function () { resolve(stripDataUrl(reader.result)); };
+    reader.onerror = function () { reject(new Error(file.name + ': 파일을 읽지 못했어요.')); };
+    reader.readAsDataURL(file);
+  });
+}
+
+// 받은 파일을 휴대폰·컴퓨터에 저장(또는 열기)
+function saveBase64File(name, mime, data) {
+  var text = atob(data);
+  var bytes = new Uint8Array(text.length);
+  for (var i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  var link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+}
+
+// 탭으로 거르기: all이면 모두
+function filterPosts(posts, filter) {
+  return filter === 'all' ? posts : posts.filter(function (p) { return p.구분 === filter; });
+}
+
+function pickFilter(saved) {
+  return BOARD_FILTERS.some(function (f) { return f.id === saved; }) ? saved : 'all';
+}
+
+// 이 휴대폰의 기기 번호. 처음에 한 번 만들어 저장한다 (내가 쓴 글을 알아보는 데 쓴다).
+var boardDeviceKey = (function () {
+  var memory = '';
+  var CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+  return function () {
+    var key = memory || store.get(BOARD_DEVICE_KEY) || '';
+    if (/^[A-Za-z0-9_-]{16,64}$/.test(key)) { memory = key; return key; }
+    var bytes = new Uint8Array(24);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    memory = Array.prototype.map.call(bytes, function (b) { return CHARS.charAt(b % 64); }).join('');
+    store.set(BOARD_DEVICE_KEY, memory);
+    return memory;
+  };
+})();
 
 // 사진 파일을 긴 쪽 max px 이하 JPEG로 줄인다 → data URL
 function resizeImage(file, opt) {
@@ -65,27 +140,66 @@ function resizeImage(file, opt) {
   });
 }
 
-// 받은 사진은 이 화면을 연 동안 기억한다. 같은 사진을 동시에 두 번 받지 않는다.
+// 사진 받아 두기. 작은 사진은 휴대폰에 40장까지 저장하고, 큰 사진은 이 화면을 연 동안만 기억한다.
+// 여러 장을 12장씩 한 번에 받는다. 같은 사진을 동시에 두 번 받지 않는다.
 var boardPhotos = (function () {
   var cache = {};
   var waiting = {};
-  return {
-    get: function (id) {
-      if (cache[id]) return Promise.resolve(cache[id]);
-      if (!waiting[id]) {
-        waiting[id] = callServer('getBoardPhoto', adminKey.get(), id).then(function (url) {
-          cache[id] = url;
-          delete waiting[id];
-          return url;
+
+  function peek(id) {
+    if (cache[id]) return cache[id];
+    var saved = store.get('board.photo.' + id);
+    if (saved) cache[id] = saved;
+    return saved || '';
+  }
+
+  function keep(id, url) {
+    var order = [];
+    try { order = JSON.parse(store.get(BOARD_THUMBS_KEY) || '[]'); } catch (e) { order = []; }
+    order = order.filter(function (x) { return x !== id; });
+    order.push(id);
+    while (order.length > BOARD_THUMB_KEEP) store.remove('board.photo.' + order.shift());
+    store.set('board.photo.' + id, url);
+    store.set(BOARD_THUMBS_KEY, JSON.stringify(order));
+  }
+
+  // ids의 사진을 받아 { id: url }로 (못 받은 것은 빠진다). save면 휴대폰에 저장.
+  function getMany(ids, save) {
+    var need = ids.filter(function (id) { return !peek(id) && !waiting[id]; });
+    for (var i = 0; i < need.length; i += BOARD_PHOTO_BATCH) {
+      (function (chunk) {
+        var job = callServer('getBoardPhotos', adminKey.get(), chunk).then(function (map) {
+          Object.keys(map).forEach(function (id) {
+            cache[id] = map[id];
+            if (save) keep(id, map[id]);
+          });
+        }).then(function () {
+          chunk.forEach(function (id) { delete waiting[id]; });
         }, function (err) {
-          delete waiting[id];
+          chunk.forEach(function (id) { delete waiting[id]; });
           throw err;
         });
-      }
-      return waiting[id];
+        chunk.forEach(function (id) { waiting[id] = job; });
+      })(need.slice(i, i + BOARD_PHOTO_BATCH));
+    }
+    return Promise.all(ids.map(function (id) {
+      return (waiting[id] || Promise.resolve()).then(function () { return peek(id); });
+    })).then(function (urls) {
+      var out = {};
+      ids.forEach(function (id, i) { if (urls[i]) out[id] = urls[i]; });
+      return out;
+    });
+  }
+
+  return {
+    peek: peek,
+    getMany: getMany,
+    get: function (id) {
+      return getMany([id], false).then(function (map) {
+        if (!map[id]) throw new Error('사진을 불러오지 못했어요.');
+        return map[id];
+      });
     },
-    peek: function (id) { return cache[id] || ''; },
-    put: function (id, url) { cache[id] = url; },
   };
 })();
 
@@ -169,8 +283,8 @@ var Lightbox = (function () {
 
 var BoardView = (function () {
   var data = null;
-  var current = '';
-  var mode = 'list'; // list / edit / manage
+  var filter = 'all';
+  var mode = 'list'; // list / edit
   var draft = null;
   var busy = false;
   var bound = false;
@@ -184,6 +298,11 @@ var BoardView = (function () {
       app().addEventListener('change', onChange);
       app().addEventListener('input', onInput);
     }
+    filter = pickFilter(store.get(BOARD_TAB_KEY));
+    // 지난번 목록을 먼저 보여 주고, 새 목록이 오면 바꾼다.
+    try { data = JSON.parse(store.get(BOARD_DATA_KEY) || 'null'); } catch (e) { data = null; }
+    if (data && data.posts) render();
+    else app().innerHTML = '<h1>게시판</h1><p class="loading">불러오는 중이에요</p>';
     load();
   }
 
@@ -193,13 +312,13 @@ var BoardView = (function () {
   }
 
   function load() {
-    if (!data) app().innerHTML = '<h1>게시판</h1><p class="loading">불러오는 중이에요</p>';
-    return callServer('getBoardData', adminKey.get()).then(function (result) {
+    return callServer('getBoardData', adminKey.get(), boardDeviceKey()).then(function (result) {
       data = result;
-      current = pickBoard(data.boards, current || store.get(BOARD_TAB_KEY));
-      render();
+      store.set(BOARD_DATA_KEY, JSON.stringify(result));
+      if (mode === 'list') render();
     }, function (err) {
       if (handleRelogin(err)) return;
+      if (data && data.posts) { showError(err.message); return; }
       app().innerHTML = '<h1>게시판</h1><p class="empty">' + esc(err.message) + '</p>' +
         '<p class="link-row"><button type="button" class="btn btn-primary" data-act="reload">다시 시도</button></p>';
     });
@@ -209,15 +328,22 @@ var BoardView = (function () {
 
   function render() {
     if (mode === 'edit') renderEditor();
-    else if (mode === 'manage') renderManage();
     else renderList();
   }
 
   function tabsHtml() {
-    return '<div class="board-tabs" role="tablist">' + data.boards.map(function (b) {
-      return '<button type="button" class="board-tab" role="tab" data-act="board" data-id="' + esc(b.게시판ID) + '" aria-selected="' + (b.게시판ID === current) + '">' +
-        esc(b.이름) + (b.보기 === '행정팀' ? ' <span class="board-lock" aria-label="행정팀만">🔒</span>' : '') + '</button>';
+    return '<div class="board-tabs" role="tablist">' + BOARD_FILTERS.map(function (f) {
+      return '<button type="button" class="board-tab" role="tab" data-act="filter" data-id="' + f.id + '" aria-selected="' + (f.id === filter) + '">' + esc(f.label) + '</button>';
     }).join('') + '</div>';
+  }
+
+  function filesHtml(post) {
+    if (!post.파일 || !post.파일.length) return '';
+    return '<ul class="post-files">' + post.파일.map(function (f) {
+      return '<li><button type="button" class="post-file" data-act="download" data-id="' + esc(f.id) + '">' +
+        '<span class="file-icon file-' + esc(fileExt(f.name) || 'etc') + '">' + esc(BOARD_FILE_ICONS[fileExt(f.name)] || '파일') + '</span>' +
+        '<span class="file-name">' + esc(f.name) + '</span><span class="file-size">' + esc(formatBytes(f.size)) + '</span></button></li>';
+    }).join('') + '</ul>';
   }
 
   function photosHtml(post) {
@@ -230,48 +356,38 @@ var BoardView = (function () {
   }
 
   function renderList() {
-    var html = '<h1>게시판</h1>';
-    if (!data.boards.length) {
-      html += '<p class="empty">아직 게시판이 없어요</p>';
-      if (data.canWrite) html += '<button type="button" class="btn btn-block admin-gap" data-act="manage">게시판 관리</button>';
-      app().innerHTML = html;
-      return;
-    }
-    html += tabsHtml();
-    if (data.canWrite) {
-      html += '<div class="board-actions">' +
-        '<button type="button" class="btn btn-primary" data-act="write">+ 글쓰기</button>' +
-        '<button type="button" class="btn" data-act="manage">게시판 관리</button></div>';
-    }
-    var posts = data.posts.filter(function (p) { return p.게시판ID === current; });
+    var posts = filterPosts(data.posts, filter);
+    var html = '<h1>게시판</h1>' + tabsHtml() +
+      '<button type="button" class="btn btn-primary btn-block board-write" data-act="write">+ 글쓰기</button>';
     html += posts.length ? posts.map(function (p) {
-      return '<article class="post"><h2 class="post-title">' + esc(p.제목) + '</h2>' +
-        '<p class="post-meta">' + esc(postMeta(p)) + '</p>' +
+      return '<article class="post">' +
+        (filter === 'all' ? '<span class="post-kind post-kind-' + (p.구분 === '행정' ? 'admin' : 'teacher') + '">' + esc(BOARD_KIND_LABELS[p.구분] || p.구분) + '</span>' : '') +
+        '<h2 class="post-title">' + esc(p.제목) + '</h2>' +
+        '<p class="post-meta">' + (p.작성자 ? esc(p.작성자) + ' · ' : '') + esc(postMeta(p)) + '</p>' +
         (p.내용 ? '<div class="post-body">' + postBodyHtml(p.내용) + '</div>' : '') +
-        photosHtml(p) +
-        (data.canWrite ? '<div class="post-admin">' +
-          '<button type="button" class="btn btn-text" data-act="edit" data-id="' + esc(p.글ID) + '">고치기</button>' +
-          '<button type="button" class="btn btn-text" data-act="delete" data-id="' + esc(p.글ID) + '">지우기</button></div>' : '') +
+        photosHtml(p) + filesHtml(p) +
+        (p.canEdit || data.isAdmin ? '<div class="post-admin">' +
+          (p.canEdit ? '<button type="button" class="btn btn-text" data-act="edit" data-id="' + esc(p.글ID) + '">고치기</button>' : '') +
+          (data.isAdmin ? '<button type="button" class="btn btn-text" data-act="delete" data-id="' + esc(p.글ID) + '">지우기</button>' : '') +
+          '</div>' : '') +
         '</article>';
     }).join('') : '<p class="empty">아직 글이 없어요</p>';
     app().innerHTML = html;
-    loadThumbs();
+    loadThumbs(true);
   }
 
-  // 화면에 나온 작은 사진을 세 장씩 받아 온다.
-  function loadThumbs() {
+  // 화면에 나온 작은 사진 중 아직 없는 것을 한 번에 받아 온다.
+  function loadThumbs(save) {
     var imgs = Array.prototype.filter.call(app().querySelectorAll('img[data-thumb]'), function (img) { return !img.getAttribute('src'); });
-    var next = 0;
-    var worker = function () {
-      if (next >= imgs.length) return Promise.resolve();
-      var img = imgs[next++];
-      return boardPhotos.get(img.getAttribute('data-thumb')).then(function (url) {
-        img.src = url;
-      }, function () {
-        img.classList.add('is-broken');
-      }).then(worker);
-    };
-    for (var i = 0; i < 3; i++) worker();
+    if (!imgs.length) return;
+    var ids = imgs.map(function (img) { return img.getAttribute('data-thumb'); });
+    boardPhotos.getMany(ids, save).then(function (map) {
+      imgs.forEach(function (img) {
+        var url = map[img.getAttribute('data-thumb')];
+        if (url) img.src = url;
+        else img.classList.add('is-broken');
+      });
+    }, function () { /* 사진을 못 받아도 글은 보인다 */ });
   }
 
   function renderEditor() {
@@ -284,40 +400,37 @@ var BoardView = (function () {
         '<button type="button" class="draft-remove" data-act="drop-add" data-index="' + i + '" aria-label="사진 빼기">✕</button></div>';
     })).join('');
     var count = draft.keep.length + draft.add.length;
-    var boardOptions = data.boards.map(function (b) { return { value: b.게시판ID, label: b.이름 }; });
+    var files = draft.keepFiles.map(function (f, i) {
+      return '<li class="draft-file"><span class="file-name">' + esc(f.name) + '</span><span class="file-size">' + esc(formatBytes(f.size)) + '</span>' +
+        '<button type="button" class="draft-file-remove" data-act="drop-keep-file" data-index="' + i + '" aria-label="파일 빼기">✕</button></li>';
+    }).concat(draft.addFiles.map(function (f, i) {
+      return '<li class="draft-file"><span class="file-name">' + esc(f.name) + '</span><span class="file-size">' + esc(formatBytes(f.size)) + '</span>' +
+        '<button type="button" class="draft-file-remove" data-act="drop-add-file" data-index="' + i + '" aria-label="파일 빼기">✕</button></li>';
+    })).join('');
+    var fileCount = draft.keepFiles.length + draft.addFiles.length;
+    var kinds = [{ value: '교사', label: '교사 공지' }, { value: '행정', label: '행정 공지' }];
     app().innerHTML = '<h1>' + (draft.글ID ? '글 고치기' : '글쓰기') + '</h1>' +
-      '<label class="admin-label">게시판<select class="dialog-input" data-draft="게시판ID">' + optionsHtml(boardOptions, draft.게시판ID) + '</select></label>' +
+      '<label class="admin-label">어디에 올릴까요<select class="dialog-input" data-draft="구분">' + optionsHtml(kinds, draft.구분) + '</select></label>' +
+      '<label class="admin-label">이름<input class="dialog-input" type="text" maxlength="20" autocomplete="name" data-draft="작성자" value="' + esc(draft.작성자) + '" placeholder="예: 김선생"></label>' +
       '<label class="admin-label">제목<input class="dialog-input" type="text" maxlength="100" data-draft="제목" value="' + esc(draft.제목) + '"></label>' +
       '<label class="admin-label">내용<textarea class="dialog-input post-input" maxlength="5000" data-draft="내용">' + esc(draft.내용) + '</textarea></label>' +
       '<p class="admin-label">사진 <span class="admin-sub">(' + count + '/' + BOARD_MAX_PHOTOS + ')</span></p>' +
       (photos ? '<div class="draft-photos">' + photos + '</div>' : '') +
       (count < BOARD_MAX_PHOTOS ? '<label class="btn btn-block admin-gap photo-pick">+ 사진 더하기' +
         '<input type="file" accept="image/*" multiple data-act="pick-photos" hidden></label>' : '') +
+      '<p class="admin-label">파일 <span class="admin-sub">(' + fileCount + '/' + BOARD_MAX_FILES + ' · PDF, 워드, 한글, 엑셀, 파워포인트 · 하나에 10MB까지)</span></p>' +
+      (files ? '<ul class="draft-files">' + files + '</ul>' : '') +
+      (fileCount < BOARD_MAX_FILES ? '<label class="btn btn-block admin-gap photo-pick">+ 파일 더하기' +
+        '<input type="file" accept="' + BOARD_FILE_ACCEPT + '" multiple data-act="pick-files" hidden></label>' : '') +
       '<div class="board-actions admin-gap">' +
       '<button type="button" class="btn" data-act="cancel-edit">취소</button>' +
-      '<button type="button" class="btn btn-primary" data-act="save-post"' + (busy ? ' disabled' : '') + '>' + (busy ? '올리는 중이에요' : '올리기') + '</button></div>';
-    loadThumbs();
-  }
-
-  function renderManage() {
-    var rows = data.boards.map(function (b, i) {
-      return '<li class="admin-item"><div class="admin-name"><b>' + esc(b.이름) + '</b><div class="admin-sub">' + esc(BOARD_VIEW_LABELS[b.보기] || b.보기) + '</div></div>' +
-        '<div class="admin-actions">' +
-        '<button type="button" class="btn" data-act="board-up" data-id="' + esc(b.게시판ID) + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="앞으로">↑</button>' +
-        '<button type="button" class="btn" data-act="board-down" data-id="' + esc(b.게시판ID) + '"' + (i === data.boards.length - 1 ? ' disabled' : '') + ' aria-label="뒤로">↓</button>' +
-        '<button type="button" class="btn" data-act="board-edit" data-id="' + esc(b.게시판ID) + '">바꾸기</button>' +
-        '<button type="button" class="btn" data-act="board-delete" data-id="' + esc(b.게시판ID) + '">지우기</button></div></li>';
-    }).join('');
-    app().innerHTML = '<h1>게시판 관리</h1>' +
-      (rows ? '<ul class="admin-list">' + rows + '</ul>' : '<p class="empty">게시판이 없어요</p>') +
-      '<button type="button" class="btn btn-primary btn-block admin-gap" data-act="board-add">+ 게시판 추가</button>' +
-      '<p class="link-row"><button type="button" class="btn btn-text" data-act="back">게시판으로</button></p>';
+      '<button type="button" class="btn btn-primary" data-act="save-post"' + (busy ? ' disabled' : '') + '>' + esc(busy || '올리기') + '</button></div>';
+    loadThumbs(false);
   }
 
   // ── 버튼 ──
 
   function findPost(id) { return data.posts.find(function (p) { return p.글ID === id; }); }
-  function findBoard(id) { return data.boards.find(function (b) { return b.게시판ID === id; }); }
 
   function onClick(event) {
     var el = event.target.closest ? event.target.closest('[data-act]') : null;
@@ -325,7 +438,7 @@ var BoardView = (function () {
     var act = el.getAttribute('data-act');
     var id = el.getAttribute('data-id');
     var index = Number(el.getAttribute('data-index'));
-    if (act === 'board') { current = id; store.set(BOARD_TAB_KEY, id); render(); window.scrollTo(0, 0); }
+    if (act === 'filter') { filter = id; store.set(BOARD_TAB_KEY, id); render(); window.scrollTo(0, 0); }
     else if (act === 'reload') load();
     else if (act === 'zoom') Lightbox.open(findPost(id).사진, index);
     else if (act === 'write') openEditor(null);
@@ -333,15 +446,11 @@ var BoardView = (function () {
     else if (act === 'delete') deletePost(findPost(id));
     else if (act === 'drop-keep') { draft.keep.splice(index, 1); render(); }
     else if (act === 'drop-add') { draft.add.splice(index, 1); render(); }
+    else if (act === 'drop-keep-file') { draft.keepFiles.splice(index, 1); render(); }
+    else if (act === 'drop-add-file') { draft.addFiles.splice(index, 1); render(); }
+    else if (act === 'download') downloadFile(id, el);
     else if (act === 'cancel-edit') cancelEdit();
     else if (act === 'save-post') savePost();
-    else if (act === 'manage') { mode = 'manage'; render(); }
-    else if (act === 'back') { mode = 'list'; render(); }
-    else if (act === 'board-add') editBoard(null);
-    else if (act === 'board-edit') editBoard(findBoard(id));
-    else if (act === 'board-delete') deleteBoard(findBoard(id));
-    else if (act === 'board-up') write('moveBoard', [id, -1]);
-    else if (act === 'board-down') write('moveBoard', [id, 1]);
   }
 
   function onInput(event) {
@@ -353,31 +462,33 @@ var BoardView = (function () {
     var field = event.target.getAttribute('data-draft');
     if (field && draft) { draft[field] = event.target.value; return; }
     if (event.target.getAttribute('data-act') === 'pick-photos') addPhotos(event.target.files);
+    if (event.target.getAttribute('data-act') === 'pick-files') addFiles(event.target.files);
   }
 
   function openEditor(post) {
     hideError();
     draft = post
-      ? { 글ID: post.글ID, 게시판ID: post.게시판ID, 제목: post.제목, 내용: post.내용, keep: post.사진.slice(), add: [], changed: false }
-      : { 글ID: '', 게시판ID: current, 제목: '', 내용: '', keep: [], add: [], changed: false };
-    draft.start = JSON.stringify([draft.게시판ID, draft.제목, draft.내용, draft.keep.length]);
+      ? { 글ID: post.글ID, 구분: post.구분, 작성자: post.작성자, 제목: post.제목, 내용: post.내용, keep: post.사진.slice(), add: [], keepFiles: (post.파일 || []).slice(), addFiles: [] }
+      : { 글ID: '', 구분: filter === '행정' ? '행정' : '교사', 작성자: store.get(BOARD_AUTHOR_KEY) || '', 제목: '', 내용: '', keep: [], add: [], keepFiles: [], addFiles: [] };
+    draft.start = draftText(draft);
     mode = 'edit';
     render();
     window.scrollTo(0, 0);
   }
 
-  function draftChanged() {
-    return !!draft && (draft.add.length > 0 || JSON.stringify([draft.게시판ID, draft.제목, draft.내용, draft.keep.length]) !== draft.start);
+  function draftText(d) {
+    return JSON.stringify([d.구분, d.작성자, d.제목, d.내용, d.keep.length, d.add.length, d.keepFiles.length, d.addFiles.length]);
+  }
+
+  function closeEditor() {
+    draft = null;
+    mode = 'list';
+    render();
   }
 
   function cancelEdit() {
-    var ask = draftChanged() ? confirmDialog('쓰던 내용을 버릴까요?', '버리기', '계속 쓰기') : Promise.resolve(true);
-    ask.then(function (ok) {
-      if (!ok) return;
-      draft = null;
-      mode = 'list';
-      render();
-    });
+    var ask = draft && draftText(draft) !== draft.start ? confirmDialog('쓰던 내용을 버릴까요?', '버리기', '계속 쓰기') : Promise.resolve(true);
+    ask.then(function (ok) { if (ok) closeEditor(); });
   }
 
   // 고른 사진을 줄여서 붙인다. 10장이 넘으면 앞에서부터 10장까지만.
@@ -387,7 +498,7 @@ var BoardView = (function () {
     if (files.length > room) showError('사진은 한 글에 ' + BOARD_MAX_PHOTOS + '장까지예요. 앞의 ' + room + '장만 넣었어요.');
     files = files.slice(0, Math.max(0, room));
     if (!files.length) return;
-    busy = true;
+    busy = '사진 준비 중이에요';
     render();
     var chain = Promise.resolve();
     files.forEach(function (file) {
@@ -403,28 +514,76 @@ var BoardView = (function () {
     });
   }
 
+  // 고른 파일을 붙인다. 종류·크기·개수를 먼저 확인한다.
+  function addFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    var room = BOARD_MAX_FILES - draft.keepFiles.length - draft.addFiles.length;
+    var problems = [];
+    files = files.filter(function (f) {
+      if (!fileExt(f.name)) { problems.push(f.name + ': PDF, 워드, 한글, 엑셀, 파워포인트, txt 파일만 올릴 수 있어요.'); return false; }
+      if (f.size > BOARD_FILE_MAX_BYTES) { problems.push(f.name + ': 파일 하나는 10MB까지예요.'); return false; }
+      return true;
+    });
+    if (files.length > room) { problems.push('파일은 한 글에 ' + BOARD_MAX_FILES + '개까지예요.'); files = files.slice(0, Math.max(0, room)); }
+    if (problems.length) showError(problems.join('\n'));
+    if (!files.length) return;
+    busy = '파일 준비 중이에요';
+    render();
+    Promise.all(files.map(function (f) {
+      return readFileBase64(f).then(function (data) { return { name: f.name, size: f.size, data: data }; });
+    })).then(function (list) {
+      if (draft) draft.addFiles = draft.addFiles.concat(list);
+    }, function (err) { showError(err.message); }).then(function () {
+      busy = false;
+      if (mode === 'edit') render();
+    });
+  }
+
+  // 파일 줄에 "받는 중…"을 보이고, 받으면 저장(또는 열기)한다.
+  function downloadFile(id, button) {
+    if (button.disabled) return;
+    var label = button.querySelector('.file-size');
+    var before = label ? label.textContent : '';
+    button.disabled = true;
+    if (label) label.textContent = '받는 중…';
+    var done = function () {
+      button.disabled = false;
+      if (label) label.textContent = before;
+    };
+    callServer('getBoardFile', adminKey.get(), id).then(function (got) {
+      done();
+      saveBase64File(got.name, got.mime, got.data);
+    }, function (err) {
+      done();
+      fail(err);
+    });
+  }
+
   function savePost() {
     if (busy) return;
-    if (!String(draft.제목 || '').trim()) {
-      var title = app().querySelector('[data-draft="제목"]');
-      if (title) title.focus();
-      showError('제목을 넣어 주세요.');
+    var missing = !String(draft.작성자 || '').trim() ? '작성자' : (!String(draft.제목 || '').trim() ? '제목' : '');
+    if (missing) {
+      var box = app().querySelector('[data-draft="' + missing + '"]');
+      if (box) box.focus();
+      showError(missing === '작성자' ? '이름을 넣어 주세요.' : '제목을 넣어 주세요.');
       return;
     }
-    busy = true;
+    busy = '올리는 중이에요';
     hideError();
     render();
     var sent = draft;
+    store.set(BOARD_AUTHOR_KEY, String(sent.작성자).trim());
     callServer('saveBoardPost', adminKey.get(), {
-      글ID: sent.글ID, 게시판ID: sent.게시판ID, 제목: sent.제목, 내용: sent.내용,
+      글ID: sent.글ID, 구분: sent.구분, 작성자: sent.작성자, 제목: sent.제목, 내용: sent.내용,
       keep: sent.keep, add: sent.add.map(function (p) { return { full: p.full, thumb: p.thumb }; }),
-    }).then(function () {
+      keepFiles: sent.keepFiles.map(function (f) { return f.id; }),
+      addFiles: sent.addFiles.map(function (f) { return { name: f.name, data: f.data }; }),
+    }, boardDeviceKey()).then(function () {
       busy = false;
+      if (filter !== 'all' && filter !== sent.구분) { filter = sent.구분; store.set(BOARD_TAB_KEY, filter); }
+      showSaved(sent.글ID ? '고쳤어요' : '올렸어요');
       draft = null;
       mode = 'list';
-      current = sent.게시판ID;
-      store.set(BOARD_TAB_KEY, current);
-      showSaved(sent.글ID ? '고쳤어요' : '올렸어요');
       return load();
     }, function (err) {
       busy = false;
@@ -434,45 +593,19 @@ var BoardView = (function () {
   }
 
   function deletePost(post) {
-    if (!post) return;
-    confirmDialog('"' + post.제목 + '" 글을 지울까요? 사진도 함께 지워져요.', '지우기', '취소').then(function (ok) {
-      if (ok) write('deleteBoardPost', [post.글ID], '지웠어요');
-    });
-  }
-
-  function boardFields(board) {
-    var views = [{ value: '모두', label: BOARD_VIEW_LABELS.모두 }, { value: '행정팀', label: BOARD_VIEW_LABELS.행정팀 }];
-    return '<input class="dialog-input" type="text" maxlength="20" data-field="name" required autocomplete="off" aria-label="게시판 이름" placeholder="게시판 이름" value="' + esc(board ? board.이름 : '') + '">' +
-      '<select class="dialog-input" data-field="view" aria-label="누가 볼지">' + optionsHtml(views, board ? board.보기 : '모두') + '</select>';
-  }
-
-  function editBoard(board) {
-    formDialog(board ? '게시판 바꾸기' : '새 게시판', boardFields(board), board ? '바꾸기' : '만들기').then(function (v) {
-      if (!v) return;
-      write('saveBoard', [{ 게시판ID: board ? board.게시판ID : '', 이름: v.name, 보기: v.view }], board ? '바꿨어요' : '만들었어요');
-    });
-  }
-
-  function deleteBoard(board) {
-    if (!board) return;
-    var count = data.posts.filter(function (p) { return p.게시판ID === board.게시판ID; }).length;
-    confirmDialog('"' + board.이름 + '" 게시판을 지울까요?' + (count ? ' 글 ' + count + '개와 사진도 모두 지워져요.' : ''), '지우기', '취소').then(function (ok) {
-      if (ok) write('deleteBoard', [board.게시판ID], '지웠어요');
-    });
-  }
-
-  // 관리자 쓰기 하나: 서버 호출 → 완료 표시 → 다시 불러오기
-  function write(name, args, message) {
-    if (busy) return;
-    busy = true;
-    hideError();
-    callServer.apply(null, [name, adminKey.get()].concat(args)).then(function () {
-      busy = false;
-      if (message) showSaved(message);
-      return load();
-    }, function (err) {
-      busy = false;
-      fail(err);
+    if (!post || busy) return;
+    confirmDialog('"' + post.제목 + '" 글을 지울까요? 사진과 파일도 함께 지워져요.', '지우기', '취소').then(function (ok) {
+      if (!ok) return;
+      busy = true;
+      hideError();
+      callServer('deleteBoardPost', adminKey.get(), post.글ID).then(function () {
+        busy = false;
+        showSaved('지웠어요');
+        return load();
+      }, function (err) {
+        busy = false;
+        fail(err);
+      });
     });
   }
 

@@ -294,7 +294,19 @@
   .board-tabs::-webkit-scrollbar { display: none; }
   .board-tab { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface); color: var(--sub); font: inherit; font-weight: 600; white-space: nowrap; }
   .board-tab[aria-selected="true"] { background: var(--ink); color: #fff; }
-  .board-lock { font-size: 0.75rem; }
+  .board-write { margin-bottom: 12px; }
+  .post-kind { display: inline-block; margin-bottom: 6px; padding: 2px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; }
+  .post-kind-teacher { background: var(--accent-soft); color: var(--accent-ink); }
+  .post-kind-admin { background: #fff4e5; color: #b45309; }
+  .post-files, .draft-files { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .post-file { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--bg); color: var(--ink); font: inherit; text-align: left; }
+  .file-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: #8b95a1; color: #fff; font-size: 0.7rem; font-weight: 800; }
+  .file-pdf { background: #e5484d; } .file-doc, .file-docx { background: #2b6cde; } .file-hwp, .file-hwpx { background: #1aa0c8; }
+  .file-xls, .file-xlsx { background: #1f9254; } .file-ppt, .file-pptx { background: #e0692a; }
+  .file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .file-size { flex: none; color: var(--muted); font-size: 0.8rem; }
+  .draft-file { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px 0 12px; border-radius: 14px; background: var(--surface); }
+  .draft-file-remove { flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 0.9rem; }
   .board-actions { display: flex; gap: 8px; margin-bottom: 12px; }
   .board-actions .btn { flex: 1; }
   .post { margin-bottom: 12px; padding: 18px 16px; border-radius: 24px; background: var(--surface); }

@@ -23,6 +23,13 @@ function groupClasses(classes) {
 }
 
 // 휴대폰에 기억해 둔 반이 지금 목록에 있을 때만 그 반으로 바로 연다.
+// 휴대폰 시계로 본 이번 주일(주일이면 오늘, 아니면 지난 주일). 서버 답을 기다리지 않고 반 명단을 미리 부르는 데 쓴다.
+function localSunday(now) {
+  var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
 function pickStartClass(saved, classes) {
   if (!saved) return null;
   return classes.some(function (c) { return c.반 === saved; }) ? saved : null;
@@ -496,7 +503,8 @@ var AttendanceView = (function () {
     app().innerHTML = html;
   }
 
-  function openSheet(nextClass, nextDate) {
+  // pending: 미리 불러 둔 getClassSheet 약속(있으면 서버를 다시 부르지 않는다)
+  function openSheet(nextClass, nextDate, pending) {
     hideError();
     store.set(LAST_CLASS_KEY, nextClass);
     classKey = nextClass;
@@ -505,7 +513,7 @@ var AttendanceView = (function () {
     snapshot = [];
     var token = ++loadToken;
     renderLoading();
-    callServer('getClassSheet', adminKey.get(), nextClass, nextDate).then(function (result) {
+    (pending || callServer('getClassSheet', adminKey.get(), nextClass, nextDate)).then(function (result) {
       if (token !== loadToken) return;
       sheet = result;
       members = result.members;
@@ -707,15 +715,20 @@ var AttendanceView = (function () {
     });
   }
 
+  // 지난번 반이 있으면 앱 정보와 그 반 명단을 동시에 부른다 (서버를 차례로 부르면 그만큼 오래 걸린다).
   function start() {
     bind();
     renderLoading();
+    var last = store.get(LAST_CLASS_KEY);
+    var guess = localSunday(new Date());
+    var early = last ? callServer('getClassSheet', adminKey.get(), last, guess) : null;
+    if (early) early.catch(function () { /* 아래에서 쓰지 않으면 버린다 */ });
     callServer('getAppInfo', adminKey.get()).then(function (result) {
       info = result;
       if (!info.classes.length) { renderMessage('아직 명단이 없어요. 관리자에게 알려 주세요.'); return; }
       if (!info.sundays.length) { renderMessage('아직 출석을 받을 주일이 없어요.'); return; }
-      var first = pickStartClass(store.get(LAST_CLASS_KEY), info.classes);
-      if (first) openSheet(first, info.defaultSunday);
+      var first = pickStartClass(last, info.classes);
+      if (first) openSheet(first, info.defaultSunday, early && first === last && guess === info.defaultSunday ? early : null);
       else renderClassPicker();
     }, function (err) {
       if (handleRelogin(err)) return;

@@ -552,22 +552,50 @@ function planBulkPresent(p) {
 }
 
 // ── 게시판 ───────────────────────────────────────────
-// 게시판(탭)마다 보기가 '모두'(첫 화면 비밀번호 이상) 또는 '행정팀'(열람용·관리자)이다. 글은 관리자만 쓴다.
-// 글의 사진 칸은 "큰사진ID:작은사진ID"를 쉼표로 이은 글자다. 사진 파일은 구글 드라이브 폴더에 있다.
+// 글마다 구분이 '교사'(교사 공지) 또는 '행정'(행정 공지)이고, 화면은 이 구분으로 걸러 본다.
+// 첫 화면 비밀번호가 있으면 누구나 읽고 쓴다. 글은 쓴 휴대폰(작성키)이나 관리자가 고치고, 지우기는 관리자만 한다.
+// 사진 칸은 "큰사진ID:작은사진ID"를 쉼표로 이은 글자다. 사진 파일은 구글 드라이브 폴더에 있다.
+// 파일 칸은 "파일ID:이름(%인코딩):바이트"를 쉼표로 이은 글자다 (PDF, 워드, 한글, 엑셀, 파워포인트, txt).
 
-var BOARD_VIEWS = ['모두', '행정팀'];
-var DEFAULT_BOARDS = [
-  { 게시판ID: 'B1', 이름: '전체 공지', 보기: '모두', 순서: '1' },
-  { 게시판ID: 'B2', 이름: '행정팀 공지', 보기: '행정팀', 순서: '2' },
-];
-var BOARD_LIMITS = { name: 20, title: 100, body: 5000, photos: 10 };
+var BOARD_KINDS = ['교사', '행정'];
+var BOARD_LIMITS = { author: 20, title: 100, body: 5000, photos: 10, files: 5, fileBytes: 10 * 1024 * 1024, fileName: 100 };
+var BOARD_FILE_TYPES = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  hwp: 'application/x-hwp',
+  hwpx: 'application/hwp+zip',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain',
+};
 
-// 순서대로, 볼 수 있는 게시판만
-function boardsFor(boards, staff) {
-  return boards
-    .filter(function (b) { return staff || b.보기 !== '행정팀'; })
-    .slice()
-    .sort(function (a, b) { return (Number(a.순서) || 0) - (Number(b.순서) || 0); });
+// 파일 이름의 확장자(소문자). 받는 종류가 아니면 ''.
+function boardFileType(name) {
+  var m = /\.([A-Za-z0-9]+)$/.exec(String(name || ''));
+  var ext = m ? m[1].toLowerCase() : '';
+  return Object.prototype.hasOwnProperty.call(BOARD_FILE_TYPES, ext) ? ext : '';
+}
+
+function parseFiles(text) {
+  return String(text || '').split(',').map(function (part) { return part.trim(); }).filter(Boolean).map(function (part) {
+    var bits = part.split(':');
+    var name = bits[1] || '';
+    try { name = decodeURIComponent(name); } catch (e) { /* 그대로 쓴다 */ }
+    return { id: bits[0], name: name, size: Number(bits[2]) || 0 };
+  });
+}
+
+function filesText(list) {
+  return list.map(function (f) { return f.id + ':' + encodeURIComponent(f.name) + ':' + (Number(f.size) || 0); }).join(',');
+}
+
+// 글의 구분. 예전(게시판ID로 나누던 때) 글은 B2면 행정, 나머지는 교사.
+function postKind(row) {
+  if (BOARD_KINDS.indexOf(row.구분) >= 0) return row.구분;
+  return row.게시판ID === 'B2' ? '행정' : '교사';
 }
 
 function parsePhotos(text) {
@@ -581,7 +609,7 @@ function photosText(list) {
   return list.map(function (p) { return p.full + ':' + p.thumb; }).join(',');
 }
 
-// 'B3', 'P12'처럼 접두어 뒤 숫자 중 가장 큰 것 + 1
+// 'P12'처럼 접두어 뒤 숫자 중 가장 큰 것 + 1
 function nextRowId(rows, field, prefix) {
   var max = 0;
   rows.forEach(function (r) {
@@ -593,25 +621,19 @@ function nextRowId(rows, field, prefix) {
   return prefix + (max + 1);
 }
 
-// p = { 이름, 보기 }, others = 다른 게시판들 → 오류 문구 배열
-function validateBoard(p, others) {
-  var errors = [];
-  var name = cleanName_(p.이름);
-  if (!name) errors.push('게시판 이름을 넣어 주세요.');
-  else if (name.length > BOARD_LIMITS.name) errors.push('게시판 이름은 ' + BOARD_LIMITS.name + '자까지예요.');
-  else if (others.some(function (b) { return b.이름 === name; })) errors.push('같은 이름의 게시판이 있어요.');
-  if (BOARD_VIEWS.indexOf(p.보기) < 0) errors.push('누가 볼지 골라 주세요.');
-  return errors;
-}
-
-// p = { 제목, 내용, photoCount } → 오류 문구 배열
+// p = { 구분, 작성자, 제목, 내용, photoCount, fileCount } → 오류 문구 배열
 function validatePost(p) {
   var errors = [];
+  if (BOARD_KINDS.indexOf(p.구분) < 0) errors.push('교사 공지인지 행정 공지인지 골라 주세요.');
+  var author = cleanName_(p.작성자);
+  if (!author) errors.push('이름을 넣어 주세요.');
+  else if (author.length > BOARD_LIMITS.author) errors.push('이름은 ' + BOARD_LIMITS.author + '자까지예요.');
   var title = String(p.제목 || '').trim();
   if (!title) errors.push('제목을 넣어 주세요.');
   else if (title.length > BOARD_LIMITS.title) errors.push('제목은 ' + BOARD_LIMITS.title + '자까지예요.');
   if (String(p.내용 || '').length > BOARD_LIMITS.body) errors.push('내용은 ' + BOARD_LIMITS.body + '자까지예요.');
   if (p.photoCount > BOARD_LIMITS.photos) errors.push('사진은 한 글에 ' + BOARD_LIMITS.photos + '장까지예요.');
+  if (p.fileCount > BOARD_LIMITS.files) errors.push('파일은 한 글에 ' + BOARD_LIMITS.files + '개까지예요.');
   return errors;
 }
 
@@ -626,6 +648,5 @@ var TABLES = {
   집계제외주: ['날짜', '사유'],
   설정: ['항목', '값'],
   명단붙여넣기: ROSTER_HEADERS,
-  게시판: ['게시판ID', '이름', '보기', '순서'],
-  게시글: ['글ID', '게시판ID', '제목', '내용', '사진', '작성일시', '고친일시'],
+  게시글: ['글ID', '구분', '작성자', '제목', '내용', '사진', '파일', '작성일시', '고친일시', '작성키'],
 };

@@ -138,3 +138,8 @@ test('progressText', () => {
   assert.deepEqual(plain(V.progressText({ 출석: 5, 결석: 1, 미입력: 3 })), { present: 5, total: 9, pct: 56 });
   assert.deepEqual(plain(V.progressText({ 출석: 0, 결석: 0, 미입력: 0 })), { present: 0, total: 0, pct: 0 });
 });
+test('localSunday: 주일이면 그날, 아니면 지난 주일', () => {
+  assert.equal(V.localSunday(new Date(2026, 10, 29, 9, 0)), '2026-11-29');
+  assert.equal(V.localSunday(new Date(2026, 11, 5, 23, 0)), '2026-11-29');
+  assert.equal(V.localSunday(new Date(2027, 0, 2, 8, 0)), '2026-12-27');
+});
