@@ -75,6 +75,7 @@ function setupSheets_() {
     var sheet = ss.getSheetByName(name);
     if (sheet && sheet.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sheet);
   });
+  if (readTable_('게시판').length === 0) appendRows_('게시판', DEFAULT_BOARDS);
   if (readTable_('설정').length === 0) {
     var year = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy');
     writeSettings_({ 학년도: year, 시작주일: sundaysBetween(year + '-01-01', year + '-01-07')[0], 장기결석기준: 4, 등반기준: 3 });

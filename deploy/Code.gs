@@ -554,6 +554,70 @@ function planBulkPresent(p) {
   return plan;
 }
 
+// ── 게시판 ───────────────────────────────────────────
+// 게시판(탭)마다 보기가 '모두'(첫 화면 비밀번호 이상) 또는 '행정팀'(열람용·관리자)이다. 글은 관리자만 쓴다.
+// 글의 사진 칸은 "큰사진ID:작은사진ID"를 쉼표로 이은 글자다. 사진 파일은 구글 드라이브 폴더에 있다.
+
+var BOARD_VIEWS = ['모두', '행정팀'];
+var DEFAULT_BOARDS = [
+  { 게시판ID: 'B1', 이름: '전체 공지', 보기: '모두', 순서: '1' },
+  { 게시판ID: 'B2', 이름: '행정팀 공지', 보기: '행정팀', 순서: '2' },
+];
+var BOARD_LIMITS = { name: 20, title: 100, body: 5000, photos: 10 };
+
+// 순서대로, 볼 수 있는 게시판만
+function boardsFor(boards, staff) {
+  return boards
+    .filter(function (b) { return staff || b.보기 !== '행정팀'; })
+    .slice()
+    .sort(function (a, b) { return (Number(a.순서) || 0) - (Number(b.순서) || 0); });
+}
+
+function parsePhotos(text) {
+  return String(text || '').split(',').map(function (pair) { return pair.trim(); }).filter(Boolean).map(function (pair) {
+    var parts = pair.split(':');
+    return { full: parts[0], thumb: parts[1] || parts[0] };
+  });
+}
+
+function photosText(list) {
+  return list.map(function (p) { return p.full + ':' + p.thumb; }).join(',');
+}
+
+// 'B3', 'P12'처럼 접두어 뒤 숫자 중 가장 큰 것 + 1
+function nextRowId(rows, field, prefix) {
+  var max = 0;
+  rows.forEach(function (r) {
+    var id = String(r[field] || '');
+    if (id.indexOf(prefix) !== 0) return;
+    var n = Number(id.slice(prefix.length));
+    if (n > max) max = n;
+  });
+  return prefix + (max + 1);
+}
+
+// p = { 이름, 보기 }, others = 다른 게시판들 → 오류 문구 배열
+function validateBoard(p, others) {
+  var errors = [];
+  var name = cleanName_(p.이름);
+  if (!name) errors.push('게시판 이름을 넣어 주세요.');
+  else if (name.length > BOARD_LIMITS.name) errors.push('게시판 이름은 ' + BOARD_LIMITS.name + '자까지예요.');
+  else if (others.some(function (b) { return b.이름 === name; })) errors.push('같은 이름의 게시판이 있어요.');
+  if (BOARD_VIEWS.indexOf(p.보기) < 0) errors.push('누가 볼지 골라 주세요.');
+  return errors;
+}
+
+// p = { 제목, 내용, photoCount } → 오류 문구 배열
+function validatePost(p) {
+  var errors = [];
+  var title = String(p.제목 || '').trim();
+  if (!title) errors.push('제목을 넣어 주세요.');
+  else if (title.length > BOARD_LIMITS.title) errors.push('제목은 ' + BOARD_LIMITS.title + '자까지예요.');
+  if (String(p.내용 || '').length > BOARD_LIMITS.body) errors.push('내용은 ' + BOARD_LIMITS.body + '자까지예요.');
+  if (p.photoCount > BOARD_LIMITS.photos) errors.push('사진은 한 글에 ' + BOARD_LIMITS.photos + '장까지예요.');
+  return errors;
+}
+
 // ── 시트 구조 ────────────────────────────────────────
 // 탭 이름과 열 이름. 시트를 처음 만들 때와 가짜 저장소가 쓴다. 코드는 열 이름으로 값을 찾는다.
 
@@ -565,6 +629,8 @@ var TABLES = {
   집계제외주: ['날짜', '사유'],
   설정: ['항목', '값'],
   명단붙여넣기: ROSTER_HEADERS,
+  게시판: ['게시판ID', '이름', '보기', '순서'],
+  게시글: ['글ID', '게시판ID', '제목', '내용', '사진', '작성일시', '고친일시'],
 };
 
 // ═══ Stats.gs ═══
@@ -836,12 +902,20 @@ function withLock_(fn) { return backend_().withLock(fn); }
 function todayKey_() { return backend_().todayKey(); }
 function nowStamp_() { return backend_().nowStamp(); }
 function getSecret_(name) { return backend_().getSecret(name); }
+function setSecret_(name, value) { return backend_().setSecret(name, value); }
+function nowMs_() { return backend_().nowMs(); }
+// HMAC-SHA256 서명 (웹에 안전한 base64)
+function sign_(text, key) { return backend_().sign(text, key); }
 function cacheGet_(key) { return backend_().cacheGet(key); }
 function cachePut_(key, value, seconds) { return backend_().cachePut(key, value, seconds); }
 function cacheRemove_(key) { return backend_().cacheRemove(key); }
 function newToken_() { return backend_().newToken(); }
 // 지금 스프레드시트 파일을 같은 폴더에 복사하고 복사본 주소를 돌려준다 (명단 교체 전 보관용).
 function copySpreadsheet_(name) { return backend_().copySpreadsheet(name); }
+// 게시판 사진: 드라이브 폴더에 저장·읽기·휴지통. data는 base64 글자.
+function savePhoto_(data, mime, name) { return backend_().savePhoto(data, mime, name); }
+function readPhoto_(id) { return backend_().readPhoto(id); }
+function trashPhoto_(id) { return backend_().trashPhoto(id); }
 
 // ── 대시보드 서버 기억 ───────────────────────────────
 // getDashboardData 결과를 5분 기억한다. 한 칸에 100KB까지라 조각으로 나눠 넣는다.
@@ -1017,10 +1091,38 @@ function createSheetBackend_() {
     todayKey: function () { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'); },
     nowStamp: function () { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'); },
     getSecret: function (name) { return PropertiesService.getScriptProperties().getProperty(name); },
+    setSecret: function (name, value) { PropertiesService.getScriptProperties().setProperty(name, value); },
+    nowMs: function () { return Date.now(); },
+    sign: function (text, key) {
+      return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(text, key, Utilities.Charset.UTF_8)).replace(/=+$/, '');
+    },
     cacheGet: function (key) { return CacheService.getScriptCache().get(key); },
     cachePut: function (key, value, seconds) { CacheService.getScriptCache().put(key, value, seconds); },
     cacheRemove: function (key) { CacheService.getScriptCache().remove(key); },
     newToken: function () { return Utilities.getUuid(); },
+    // 사진 폴더는 스프레드시트와 같은 폴더에 한 번 만들고 BOARD_FOLDER_ID에 적어 둔다. 공유 설정은 바꾸지 않는다(나만 보기).
+    savePhoto: function (data, mime, name) {
+      var props = PropertiesService.getScriptProperties();
+      var folder = null;
+      var folderId = props.getProperty('BOARD_FOLDER_ID');
+      if (folderId) {
+        try { folder = DriveApp.getFolderById(folderId); } catch (e) { folder = null; }
+      }
+      if (!folder) {
+        var parents = DriveApp.getFileById(ss.getId()).getParents();
+        var parent = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+        folder = parent.createFolder('출석부 게시판 사진');
+        props.setProperty('BOARD_FOLDER_ID', folder.getId());
+      }
+      return folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name)).getId();
+    },
+    readPhoto: function (id) {
+      var blob = DriveApp.getFileById(id).getBlob();
+      return { mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+    },
+    trashPhoto: function (id) {
+      try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* 이미 없으면 그만 */ }
+    },
     copySpreadsheet: function (name) {
       var file = DriveApp.getFileById(ss.getId());
       var parents = file.getParents();
@@ -1032,62 +1134,116 @@ function createSheetBackend_() {
 
 // ═══ Auth.gs ═══
 // 로그인. 비밀번호는 스크립트 속성에 둔다 (시트에는 두지 않음).
-// ADMIN_PASSWORD: 관리자(대시보드 + 관리자 화면), VIEWER_PASSWORD: 열람(대시보드만, 결석 사유 포함).
-// 맞으면 6시간 쓰는 임시 열쇠를 주고 열쇠마다 역할을 기억한다.
-// 로그인이 없는 앱이라 누가 틀렸는지 알 수 없어서, 잠금은 전체에 건다.
+// ENTRY_PASSWORD: 첫 화면(출석 체크·게시판), VIEWER_PASSWORD: 열람(+ 대시보드·행정팀 게시판·전체 반 출석 체크),
+// ADMIN_PASSWORD: 관리자(+ 관리자 화면·게시판 글쓰기). 위 역할은 아래 역할이 할 수 있는 일을 모두 한다.
+//
+// 맞으면 오래 쓰는 열쇠(역할.만료.서명)를 준다. 휴대폰에 저장해 두고 다시 묻지 않는다.
+// 서명은 TOKEN_SECRET과 그 역할의 비밀번호로 만들므로, 비밀번호를 바꾸면 그 역할의 열쇠는 모두 못 쓰게 된다.
+// 열쇠를 서버에 기억하지 않아서 40명이 넘게 동시에 써도 확인이 빠르다.
+//
+// 로그인이 없는 앱이라 누가 틀렸는지 알 수 없어서, 잠금은 전체에 건다. 여럿이 함께 쓰므로 30번까지 봐준다.
 
-var TOKEN_SECONDS = 21600;
+var TOKEN_DAYS = 400;
 var LOCK_SECONDS = 600;
-var MAX_FAILURES = 5;
-var LOCKED_MESSAGE = '비밀번호를 5번 틀려서 10분 동안 막혔어요. 잠시 후 다시 해 주세요.';
+var MAX_FAILURES = 30;
+var LOCKED_MESSAGE = '비밀번호를 30번 틀려서 10분 동안 막혔어요. 잠시 후 다시 해 주세요.';
+var RELOGIN_MESSAGE = '다시 로그인해 주세요';
 
 var ROLE_ADMIN = 'admin';
 var ROLE_VIEWER = 'viewer';
+var ROLE_MEMBER = 'member';
+var ROLE_RANK = { member: 1, viewer: 2, admin: 3 };
+var ROLE_PASSWORD_KEY = { admin: 'ADMIN_PASSWORD', viewer: 'VIEWER_PASSWORD', member: 'ENTRY_PASSWORD' };
 
-function adminLogin(password) {
-  var secret = normalizeCell(getSecret_('ADMIN_PASSWORD'));
-  var viewer = normalizeCell(getSecret_('VIEWER_PASSWORD'));
-  if (!secret && !viewer) throw new Error('관리자 비밀번호가 아직 설정되지 않았어요. 배포 안내 문서를 봐 주세요.');
-  var given = normalizeCell(password);
-  if (!given) throw new Error('비밀번호를 넣어 주세요.');
-  // 잠금 확인과 틀린 횟수 세기를 한 번에 하나씩 해서, 동시에 여러 번 보내도 5번 제한을 넘지 못하게 한다.
+function rolePassword_(role) {
+  return normalizeCell(getSecret_(ROLE_PASSWORD_KEY[role]));
+}
+
+// 넣은 비밀번호의 역할. 둘 이상이 같으면 높은 역할로 본다.
+function roleOfPassword_(given) {
+  var roles = [ROLE_ADMIN, ROLE_VIEWER, ROLE_MEMBER];
+  for (var i = 0; i < roles.length; i++) {
+    var pw = rolePassword_(roles[i]);
+    if (pw && given === pw) return roles[i];
+  }
+  return '';
+}
+
+// 서명 열쇠. 처음 한 번 만들어 스크립트 속성에 둔다 (동시에 두 개 만들지 않게 잠금 안에서).
+function tokenSecret_(create) {
+  var secret = getSecret_('TOKEN_SECRET');
+  if (secret || !create) return secret || '';
   return withLock_(function () {
-    if (cacheGet_('login-lock')) throw new Error(LOCKED_MESSAGE);
-    // 두 비밀번호가 같으면 관리자로 본다.
-    var role = secret && given === secret ? ROLE_ADMIN : (viewer && given === viewer ? ROLE_VIEWER : '');
-    if (!role) {
-      var failures = Number(cacheGet_('login-fail') || 0) + 1;
-      if (failures >= MAX_FAILURES) {
-        cacheRemove_('login-fail');
-        cachePut_('login-lock', '1', LOCK_SECONDS);
-        throw new Error(LOCKED_MESSAGE);
-      }
-      cachePut_('login-fail', String(failures), LOCK_SECONDS);
-      throw new Error('비밀번호가 맞지 않아요.');
-    }
-    cacheRemove_('login-fail');
-    var token = newToken_();
-    cachePut_('token:' + token, role, TOKEN_SECONDS);
-    return { token: token, role: role };
+    var again = getSecret_('TOKEN_SECRET');
+    if (again) return again;
+    var made = newToken_() + newToken_();
+    setSecret_('TOKEN_SECRET', made);
+    return made;
   });
 }
 
+function tokenSignature_(role, expires, secret) {
+  return sign_(role + '.' + expires, secret + '|' + rolePassword_(role));
+}
+
+function makeToken_(role) {
+  var expires = (nowMs_() + TOKEN_DAYS * 86400000).toString(36);
+  return role + '.' + expires + '.' + tokenSignature_(role, expires, tokenSecret_(true));
+}
+
+function adminLogin(password) {
+  if (!rolePassword_(ROLE_ADMIN) && !rolePassword_(ROLE_VIEWER) && !rolePassword_(ROLE_MEMBER)) {
+    throw new Error('비밀번호가 아직 설정되지 않았어요. 배포 안내 문서를 봐 주세요.');
+  }
+  var given = normalizeCell(password);
+  if (!given) throw new Error('비밀번호를 넣어 주세요.');
+  if (cacheGet_('login-lock')) throw new Error(LOCKED_MESSAGE);
+  var role = roleOfPassword_(given);
+  if (role) {
+    cacheRemove_('login-fail');
+    return { token: makeToken_(role), role: role };
+  }
+  // 틀린 횟수는 한 번에 하나씩 세서, 동시에 여러 번 보내도 30번 제한을 넘지 못하게 한다.
+  return withLock_(function () {
+    if (cacheGet_('login-lock')) throw new Error(LOCKED_MESSAGE);
+    var failures = Number(cacheGet_('login-fail') || 0) + 1;
+    if (failures >= MAX_FAILURES) {
+      cacheRemove_('login-fail');
+      cachePut_('login-lock', '1', LOCK_SECONDS);
+      throw new Error(LOCKED_MESSAGE);
+    }
+    cachePut_('login-fail', String(failures), LOCK_SECONDS);
+    throw new Error('비밀번호가 맞지 않아요.');
+  });
+}
+
+// 열쇠의 역할. 모양이 틀리거나, 기한이 지났거나, 서명이 맞지 않으면(비밀번호가 바뀐 경우 포함) ''.
 function tokenRole_(token) {
-  if (!token) return '';
-  var role = cacheGet_('token:' + token);
-  // 예전 열쇠는 '1'로 저장돼 있었다 (관리자 비밀번호 하나뿐이던 때).
-  return role === '1' ? ROLE_ADMIN : (role || '');
+  var parts = String(token || '').split('.');
+  if (parts.length !== 3 || !ROLE_RANK[parts[0]]) return '';
+  var role = parts[0];
+  var expires = parseInt(parts[1], 36);
+  if (!(expires > nowMs_())) return '';
+  if (!rolePassword_(role)) return '';
+  var secret = tokenSecret_(false);
+  if (!secret) return '';
+  return tokenSignature_(role, parts[1], secret) === parts[2] ? role : '';
+}
+
+function hasRole_(token, role) {
+  var have = tokenRole_(token);
+  return !!have && ROLE_RANK[have] >= ROLE_RANK[role];
 }
 
 // 관리자 화면 함수용
-function isAdminToken_(token) {
-  return tokenRole_(token) === ROLE_ADMIN;
-}
+function isAdminToken_(token) { return hasRole_(token, ROLE_ADMIN); }
+// 대시보드·결석 사유·전체 반 출석 체크·행정팀 게시판: 열람 또는 관리자
+function isViewerToken_(token) { return hasRole_(token, ROLE_VIEWER); }
+// 출석 체크·게시판: 첫 화면 비밀번호 이상
+function isMemberToken_(token) { return hasRole_(token, ROLE_MEMBER); }
 
-// 대시보드와 결석 사유용: 관리자 또는 열람
-function isViewerToken_(token) {
-  var role = tokenRole_(token);
-  return role === ROLE_ADMIN || role === ROLE_VIEWER;
+function requireMember_(token) {
+  if (!isMemberToken_(token)) throw new Error(RELOGIN_MESSAGE);
 }
 
 // ═══ Api.gs ═══
@@ -1122,7 +1278,8 @@ function rosterData_() {
   return { students: readTable_('학생'), history: readTable_('변경이력'), attendance: readTable_('출석') };
 }
 
-function getAppInfo() {
+function getAppInfo(token) {
+  requireMember_(token);
   var settings = readSettings_();
   var sunday = defaultSunday(todayKey_());
   return {
@@ -1135,7 +1292,8 @@ function getAppInfo() {
   };
 }
 
-function getClassSheet(classKey, dateKey) {
+function getClassSheet(token, classKey, dateKey) {
+  requireMember_(token);
   var cls = findClass_(classKey);
   checkSunday_(dateKey);
   var excludedRows = excludedWeeks_();
@@ -1168,7 +1326,8 @@ function exceptionCounts_(attendance, startSunday, skipDate) {
 }
 
 // 잠금 안에서 표를 새로 읽어, 두 휴대폰이 같은 반을 저장해도 한 학생의 한 주일은 한 줄로 남게 한다.
-function saveClassSheet(classKey, dateKey, entries) {
+function saveClassSheet(token, classKey, dateKey, entries) {
+  requireMember_(token);
   var result = withLock_(function () {
     findClass_(classKey);
     checkSunday_(dateKey);
@@ -1198,7 +1357,8 @@ function saveClassSheet(classKey, dateKey, entries) {
 }
 
 // 담임이 출석 화면에서 새 친구를 그 주일부터 명단에 넣는다. 학년이 정해진 반은 반의 학년을 쓴다.
-function addNewFriend(classKey, dateKey, name, grade) {
+function addNewFriend(token, classKey, dateKey, name, grade) {
+  requireMember_(token);
   var result = withLock_(function () {
     var cls = findClass_(classKey);
     var settings = readSettings_();
@@ -1230,7 +1390,7 @@ function allRosters_(data, classes, dateKey) {
 }
 
 function getAllClassesSheet(token, dateKey) {
-  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   checkSunday_(dateKey);
   var excludedRows = excludedWeeks_();
   var excluded = excludedRows.find(function (e) { return e.날짜 === dateKey; });
@@ -1249,7 +1409,7 @@ function getAllClassesSheet(token, dateKey) {
 }
 
 function saveBulkAttendance(token, dateKey, ids) {
-  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   var result = withLock_(function () {
     checkSunday_(dateKey);
     var data = rosterData_();
@@ -1277,7 +1437,7 @@ function saveBulkAttendance(token, dateKey, ids) {
 // 올해 데이터를 한 번에 보내고 계산은 화면(DashCalc.html)에서 한다. 관리자·열람 열쇠가 있어야 하고, 결석 사유는 넣지 않는다.
 
 function getDashboardData(token) {
-  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   var gen = dashGen_();
   var cached = readDashCache_(gen);
   if (cached) return cached;
@@ -1297,7 +1457,7 @@ function getDashboardData(token) {
 
 // 결석 사유는 관리자·열람 열쇠를 서버에서 확인한 뒤에만 보낸다.
 function getAbsenceReasons(token) {
-  if (!isViewerToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   return buildAbsenceReasons(readTable_('학생'), readTable_('출석'), readSettings_().시작주일);
 }
 
@@ -1309,7 +1469,7 @@ function getAbsenceReasons(token) {
 var ADMIN_DATE_MESSAGE = '학년도 안의 주일을 골라 주세요';
 
 function requireAdmin_(token) {
-  if (!isAdminToken_(token)) throw new Error('다시 로그인해 주세요');
+  if (!isAdminToken_(token)) throw new Error(RELOGIN_MESSAGE);
 }
 
 // 날짜 인자는 모두 학년도 안의 지난(또는 이번) 주일이어야 한다.
@@ -1619,6 +1779,194 @@ function replaceRoster(token, rows, settings) {
   });
 }
 
+// ═══ BoardApi.gs ═══
+// 게시판 서버 함수. 읽기는 첫 화면 비밀번호 이상, '행정팀' 게시판은 열람용·관리자, 쓰기는 관리자만.
+// 사진은 화면에서 줄여(큰 사진 1600px, 작은 사진 480px JPEG) base64로 보내고, 서버는 드라이브 폴더에 둔다.
+// 사진 주소를 공개하지 않고 getBoardPhoto로 비밀번호를 확인한 뒤에만 내려보낸다.
+
+var PHOTO_MAX_CHARS = { full: 2000000, thumb: 150000 };
+var PHOTO_CACHE_SECONDS = 21600;
+var PHOTO_CACHE_MAX = 95000;
+
+// 게시판 탭이 비어 있으면 기본 게시판(전체 공지, 행정팀 공지)을 넣는다.
+function boardRows_() {
+  var rows = readTable_('게시판');
+  if (rows.length) return rows;
+  return withLock_(function () {
+    var again = readTable_('게시판');
+    if (again.length) return again;
+    appendRows_('게시판', DEFAULT_BOARDS);
+    return readTable_('게시판');
+  });
+}
+
+function boardPost_(r) {
+  return {
+    글ID: r.글ID, 게시판ID: r.게시판ID, 제목: r.제목, 내용: r.내용,
+    사진: parsePhotos(r.사진), 작성일시: r.작성일시, 고친일시: r.고친일시,
+  };
+}
+
+function getBoardData(token) {
+  requireMember_(token);
+  var staff = isViewerToken_(token);
+  var boards = boardsFor(boardRows_(), staff);
+  var visible = {};
+  boards.forEach(function (b) { visible[b.게시판ID] = true; });
+  var posts = readTable_('게시글')
+    .filter(function (r) { return visible[r.게시판ID]; })
+    .sort(function (a, b) { return compareText_(b.작성일시, a.작성일시) || (b._row - a._row); })
+    .map(boardPost_);
+  return {
+    boards: boards.map(function (b) { return { 게시판ID: b.게시판ID, 이름: b.이름, 보기: b.보기 }; }),
+    posts: posts,
+    canWrite: isAdminToken_(token),
+  };
+}
+
+// 볼 수 있는 글에 붙은 사진만 내려보낸다. 작은 사진은 서버에 6시간 기억해 여럿이 동시에 열어도 빠르게.
+function getBoardPhoto(token, photoId) {
+  requireMember_(token);
+  var id = String(photoId || '');
+  var staff = isViewerToken_(token);
+  var visible = {};
+  boardsFor(readTable_('게시판'), staff).forEach(function (b) { visible[b.게시판ID] = true; });
+  var owner = readTable_('게시글').find(function (r) {
+    return visible[r.게시판ID] && parsePhotos(r.사진).some(function (p) { return p.full === id || p.thumb === id; });
+  });
+  if (!id || !owner) throw new Error('사진을 볼 수 없어요.');
+  var key = 'photo:' + id;
+  var cached = safeCacheGet_(key);
+  if (cached) return cached;
+  var photo = readPhoto_(id);
+  var url = 'data:' + photo.mime + ';base64,' + photo.data;
+  if (url.length <= PHOTO_CACHE_MAX) safeCachePut_(key, url, PHOTO_CACHE_SECONDS);
+  return url;
+}
+
+function checkPhotoData_(text, max) {
+  var data = String(text || '');
+  if (!data || data.length > max || !/^[A-Za-z0-9+/=]+$/.test(data)) throw new Error('사진을 읽지 못했어요. 다른 사진으로 해 주세요.');
+  return data;
+}
+
+// post = { 글ID(고칠 때), 게시판ID, 제목, 내용, keep: [{full, thumb}] 남길 사진, add: [{full, thumb}] 새 사진(base64) }
+function saveBoardPost(token, post) {
+  requireAdmin_(token);
+  var p = post || {};
+  var keepIds = (p.keep || []).map(function (k) { return String(k.full); });
+  var add = p.add || [];
+  var errors = validatePost({ 제목: p.제목, 내용: p.내용, photoCount: keepIds.length + add.length });
+  if (errors.length) throw new Error(errors.join('\n'));
+  if (!readTable_('게시판').some(function (b) { return b.게시판ID === p.게시판ID; })) throw new Error('없는 게시판이에요.');
+  var added = [];
+  add.forEach(function (a, i) {
+    var full = checkPhotoData_(a.full, PHOTO_MAX_CHARS.full);
+    var thumb = checkPhotoData_(a.thumb, PHOTO_MAX_CHARS.thumb);
+    var name = nowStamp_().replace(/[^0-9]/g, '') + '-' + (i + 1);
+    added.push({ full: savePhoto_(full, 'image/jpeg', name + '.jpg'), thumb: savePhoto_(thumb, 'image/jpeg', name + '-small.jpg') });
+  });
+  var removed = [];
+  var result;
+  try {
+    result = withLock_(function () {
+      var rows = readTable_('게시글');
+      var now = nowStamp_();
+      var title = String(p.제목).trim();
+      var body = String(p.내용 || '').replace(/\r\n/g, '\n');
+      if (!p.글ID) {
+        var id = nextRowId(rows, '글ID', 'P');
+        appendRows_('게시글', [{ 글ID: id, 게시판ID: p.게시판ID, 제목: title, 내용: body, 사진: photosText(added), 작성일시: now, 고친일시: '' }]);
+        return { 글ID: id };
+      }
+      var row = rows.find(function (r) { return r.글ID === p.글ID; });
+      if (!row) throw new Error('지워진 글이에요.');
+      var old = parsePhotos(row.사진);
+      var kept = old.filter(function (o) { return keepIds.indexOf(o.full) >= 0; });
+      removed = old.filter(function (o) { return keepIds.indexOf(o.full) < 0; });
+      updateRows_('게시글', [Object.assign({}, row, {
+        게시판ID: p.게시판ID, 제목: title, 내용: body, 사진: photosText(kept.concat(added)), 고친일시: now,
+      })]);
+      return { 글ID: row.글ID };
+    });
+  } catch (e) {
+    added.forEach(trashPhotos_);
+    throw e;
+  }
+  removed.forEach(trashPhotos_);
+  return result;
+}
+
+function trashPhotos_(p) {
+  trashPhoto_(p.full);
+  if (p.thumb !== p.full) trashPhoto_(p.thumb);
+}
+
+function deleteBoardPost(token, postId) {
+  requireAdmin_(token);
+  var photos = withLock_(function () {
+    var row = readTable_('게시글').find(function (r) { return r.글ID === postId; });
+    if (!row) return [];
+    deleteRows_('게시글', [row._row]);
+    return parsePhotos(row.사진);
+  });
+  photos.forEach(trashPhotos_);
+  return { ok: true };
+}
+
+// board = { 게시판ID(고칠 때), 이름, 보기 }
+function saveBoard(token, board) {
+  requireAdmin_(token);
+  var b = board || {};
+  return withLock_(function () {
+    var rows = readTable_('게시판');
+    var others = rows.filter(function (r) { return r.게시판ID !== b.게시판ID; });
+    var errors = validateBoard(b, others);
+    if (errors.length) throw new Error(errors.join('\n'));
+    var name = cleanName_(b.이름);
+    if (!b.게시판ID) {
+      var order = rows.reduce(function (max, r) { return Math.max(max, Number(r.순서) || 0); }, 0) + 1;
+      var id = nextRowId(rows, '게시판ID', 'B');
+      appendRows_('게시판', [{ 게시판ID: id, 이름: name, 보기: b.보기, 순서: String(order) }]);
+      return { 게시판ID: id };
+    }
+    var row = rows.find(function (r) { return r.게시판ID === b.게시판ID; });
+    if (!row) throw new Error('없는 게시판이에요.');
+    updateRows_('게시판', [Object.assign({}, row, { 이름: name, 보기: b.보기 })]);
+    return { 게시판ID: row.게시판ID };
+  });
+}
+
+// 게시판과 그 안의 글을 모두 지운다.
+function deleteBoard(token, boardId) {
+  requireAdmin_(token);
+  var photos = withLock_(function () {
+    var board = readTable_('게시판').find(function (r) { return r.게시판ID === boardId; });
+    if (!board) return [];
+    var posts = readTable_('게시글').filter(function (r) { return r.게시판ID === boardId; });
+    if (posts.length) deleteRows_('게시글', posts.map(function (r) { return r._row; }));
+    deleteRows_('게시판', [board._row]);
+    return posts.reduce(function (all, r) { return all.concat(parsePhotos(r.사진)); }, []);
+  });
+  photos.forEach(trashPhotos_);
+  return { ok: true };
+}
+
+// 게시판 순서를 한 칸 앞(-1)이나 뒤(+1)로
+function moveBoard(token, boardId, step) {
+  requireAdmin_(token);
+  return withLock_(function () {
+    var rows = boardsFor(readTable_('게시판'), true);
+    var at = rows.findIndex(function (r) { return r.게시판ID === boardId; });
+    var to = at + (step < 0 ? -1 : 1);
+    if (at < 0 || to < 0 || to >= rows.length) return { ok: false };
+    var moved = rows.splice(at, 1)[0];
+    rows.splice(to, 0, moved);
+    updateRows_('게시판', rows.map(function (r, i) { return Object.assign({}, r, { 순서: String(i + 1) }); }));
+    return { ok: true };
+  });
+}
+
 // ═══ Setup.gs ═══
 // 시트 준비, 명단 가져오기, 테스트 데이터 넣기. 시트 메뉴 "출석부"에서 부른다.
 
@@ -1697,6 +2045,7 @@ function setupSheets_() {
     var sheet = ss.getSheetByName(name);
     if (sheet && sheet.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sheet);
   });
+  if (readTable_('게시판').length === 0) appendRows_('게시판', DEFAULT_BOARDS);
   if (readTable_('설정').length === 0) {
     var year = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy');
     writeSettings_({ 학년도: year, 시작주일: sundaysBetween(year + '-01-01', year + '-01-07')[0], 장기결석기준: 4, 등반기준: 3 });
@@ -1753,7 +2102,7 @@ function menuLoadTestData() {
 // ═══ Code.gs ═══
 // 웹앱 진입점과 시트 메뉴.
 
-var PAGES = ['attendance', 'dashboard', 'admin'];
+var PAGES = ['attendance', 'board', 'dashboard', 'admin'];
 
 // 링크 뒤의 ?page= 값으로 화면을 고른다. 없거나 모르는 값이면 출석 입력.
 function doGet(e) {

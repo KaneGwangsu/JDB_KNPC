@@ -106,13 +106,13 @@ test('열쇠와 함께 역할도 기억하고, 관리자 화면은 관리자 역
   assert.deepEqual([V.adminKey.get(), V.adminKey.role()], [null, null]);
   assert.equal(V.canUseAdminScreen(), false);
 });
-test('tabBarHtml: 탭 3개, 지금 화면에 aria-current', () => {
+test('tabBarHtml: 탭 4개, 지금 화면에 aria-current', () => {
   V.BASE_URL = 'https://x/exec';
   const html = V.tabBarHtml('dashboard');
-  assert.equal((html.match(/class="tab"/g) || []).length, 3);
+  assert.equal((html.match(/class="tab"/g) || []).length, 4);
   assert.match(html, /\?page=dashboard" aria-current="page"/);
   assert.ok(!/\?page=admin" aria-current/.test(html));
-  assert.match(html, /출석 체크.*출석 현황.*관리/s);
+  assert.match(html, /출석 체크.*게시판.*출석 현황.*관리/s);
 });
 test('gradeCsv: BOM, 쉼표·따옴표 감싸기, 줄마다 CRLF', () => {
   assert.equal(V.gradeCsv([['이름', '반'], ['가"온', 'a,b'], [1, '']]), '\ufeff이름,반\r\n"가""온","a,b"\r\n1,\r\n');

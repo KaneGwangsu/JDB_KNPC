@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const SERVER_FILES = ['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'src/AdminApi.gs', 'dev/fake-data.js', 'dev/mock-run.js'];
+const SERVER_FILES = ['src/Rules.gs', 'src/TestData.gs', 'src/Stats.gs', 'src/Data.gs', 'src/Setup.gs', 'src/Auth.gs', 'src/Api.gs', 'src/AdminApi.gs', 'src/BoardApi.gs', 'dev/fake-data.js', 'dev/mock-run.js'];
 
 function read(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');

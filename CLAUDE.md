@@ -7,11 +7,11 @@
   - 3단계 설계: [docs/superpowers/specs/2026-10-25-roster-admin-design.md](docs/superpowers/specs/2026-10-25-roster-admin-design.md)
   - 3단계 계획: [docs/superpowers/plans/2026-10-25-roster-admin.md](docs/superpowers/plans/2026-10-25-roster-admin.md)
   - 대시보드 다시 만들기 계획: [docs/superpowers/plans/2026-10-25-dashboard-reference.md](docs/superpowers/plans/2026-10-25-dashboard-reference.md)
-  - 붙여 넣는 파일: `deploy/Code.gs`(합친 .gs) + HTML 7개(Index, Styles, App, Attendance, DashCalc, Dashboard, Admin). src를 고치면 `node dev/build-deploy.js`로 다시 만든다.
+  - 붙여 넣는 파일: `deploy/Code.gs`(합친 .gs) + HTML 8개(Index, Styles, App, Attendance, DashCalc, Dashboard, Admin, Board). src를 고치면 `node dev/build-deploy.js`로 다시 만든다.
   - 대시보드 다시 만들기 설계: [docs/superpowers/specs/2026-10-25-dashboard-reference-design.md](docs/superpowers/specs/2026-10-25-dashboard-reference-design.md) (화면·데이터 기준은 `reference/` 폴더)
   - 2단계 계획: [docs/superpowers/plans/2026-10-24-phase2-dashboard.md](docs/superpowers/plans/2026-10-24-phase2-dashboard.md)
   - 작업 브랜치: `phase2-dashboard` (`phase1-attendance-input` 위에 이어짐, main에는 아직 안 합침)
-  - 미리보기 비밀번호: 관리자 `test1234`, 열람용 `view1234` (`dev/mock-run.js`, 미리보기 전용)
+  - 미리보기 비밀번호: 관리자 `test1234`, 열람용 `view1234`, 첫 화면 `knpcjdb` (`dev/mock-run.js`, 미리보기 전용)
   - 서버 함수 규칙: 화면이 부르는 함수만 이름 끝에 `_`가 없다. 나머지는 모두 `_`로 끝낸다 (웹에서 누구나 부를 수 있기 때문). `tests/public-api.test.js`가 지킨다.
   - 설계 문서: [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](docs/superpowers/specs/2026-10-24-attendance-webapp-design.md)
   - 1단계 계획: [docs/superpowers/plans/2026-10-24-phase1-attendance-input.md](docs/superpowers/plans/2026-10-24-phase1-attendance-input.md)
@@ -42,17 +42,30 @@
 - Google 시트를 데이터 저장소로 쓰고 Google Apps Script 웹앱으로 배포
 - 운영 비용 0원, 유지보수는 비개발자 1명
 - 모바일 우선
-- 디자인: 글꼴 Pretendard, 토스 느낌의 파란색 강조(#3182F6)와 밝은 회색 바탕·흰 시트, 화면 아래 탭 바(출석 체크 / 출석 현황 / 관리). (2026-11-03 사용자 결정)
+- 디자인: 글꼴 Pretendard, 토스 느낌의 파란색 강조(#3182F6)와 밝은 회색 바탕·흰 시트, 화면 아래 탭 바(출석 체크 / 게시판 / 출석 현황 / 관리). (2026-11-03, 게시판은 2026-11-30 사용자 결정)
 - 시트에서 데이터를 바로 보고 엑셀로 내보낼 수 있어야 함 (시트는 사람이 읽기 쉬운 형태로 유지)
-- 관리자 비밀번호는 시트가 아니라 Apps Script 스크립트 속성에 보관
+- 비밀번호(ADMIN_PASSWORD, VIEWER_PASSWORD, ENTRY_PASSWORD)는 시트가 아니라 Apps Script 스크립트 속성에 보관. 코드에 적지 않는다.
+- **동시 접속 40명 이상**을 견뎌야 한다. 열쇠는 서버에 기억하지 않는 서명 방식(TOKEN_SECRET + 그 역할 비밀번호로 HMAC)이고, 저장 잠금 대기·동시 실행 초과 오류는 화면이 저절로 다시 보낸다(1.5·3·6초). (2026-11-30 사용자 결정)
 
 ## 접속과 권한
-- 출석 입력: 로그인 없이 공유 링크로 접속 후 반 선택
+- **첫 화면 비밀번호:** 앱을 열면 먼저 비밀번호를 묻는다(`ENTRY_PASSWORD`, 값 knpcjdb). 열람용·관리자 비밀번호를 넣어도 들어가며 그 권한으로 들어간다. 한 번 넣으면 그 휴대폰(localStorage)에 기억해 400일 동안 묻지 않는다. 비밀번호를 바꾸면 그 역할로 기억한 휴대폰은 다시 넣어야 한다. 출석 화면 서버 함수도 열쇠를 확인한다. (2026-11-30 사용자 결정)
+- 역할: 첫 화면(member) < 열람(viewer) < 관리자(admin). 위 역할은 아래 역할의 일을 모두 한다. 비밀번호가 같으면 높은 역할.
+- 로그인 잠금: 누가 틀렸는지 알 수 없어 전체에 건다. **30번** 틀리면 10분 막는다. 맞는 비밀번호는 잠금을 기다리지 않는다. (2026-11-30 사용자 결정)
+- 출석 입력: 첫 화면 비밀번호로 들어와 반 선택
 - 대시보드: **열람용(`VIEWER_PASSWORD`) 또는 관리자 비밀번호가 있어야 열람**. 서버가 열쇠를 확인한 뒤에만 데이터를 보낸다. 열람용으로는 관리자 화면에 못 들어간다. (2026-11-03 사용자 결정)
 - 관리자 화면(`?page=admin`: 명단 관리, 예외인정, 예외주차, 출석 그룹 내려받기, 엑셀 명단 교체): 관리자 비밀번호 필요
-- 담임 선생님은 출석 입력 화면에서 자기 반에 새 친구를 추가할 수 있다(로그인 없음). 반 이동, 명단에서 빼기, 이름 고치기는 관리자만. (2026-10-25 사용자 결정)
+- 담임 선생님은 출석 입력 화면에서 자기 반에 새 친구를 추가할 수 있다(첫 화면 비밀번호면 됨). 반 이동, 명단에서 빼기, 이름 고치기는 관리자만. (2026-10-25 사용자 결정)
 - **결석 사유는 비밀번호가 있는 사람만 본다.** 대시보드에 로그인(열람용 또는 관리자)하면 사유도 보인다. 사유는 서버에서 비밀번호를 확인한 뒤에만 내려보낸다 (화면에서 숨기기만 하면 안 됨).
 - 출석 입력 화면에서는 담당 선생님이 지난 기록을 고칠 수 있도록 그 반의 사유를 보여 준다.
+
+## 게시판
+(2026-11-30 사용자 결정)
+- 화면 아래 탭 "게시판"(`?page=board`). 위쪽 탭으로 게시판을 고른다. 기본은 **전체 공지**(보기: 모두)와 **행정팀 공지**(보기: 행정팀 = 열람용·관리자만, 🔒 표시).
+- 관리자가 게시판을 추가·이름/보기 바꾸기·순서 바꾸기·지우기(안의 글·사진도 지움) 할 수 있다.
+- 글은 관리자만 쓰고 고치고 지운다. 제목(100자), 내용(5000자, 줄바꿈 유지, 주소는 링크), 사진 10장까지.
+- 사진은 휴대폰에서 줄여(큰 사진 긴 쪽 1600px, 작은 사진 480px, JPEG) 올리고, 드라이브 폴더 `출석부 게시판 사진`(BOARD_FOLDER_ID)에 둔다. 공유 링크는 만들지 않고, 서버가 그 글을 볼 수 있는 열쇠인지 확인한 뒤 내려보낸다(작은 사진은 서버에 6시간 기억).
+- 목록에는 작은 사진, 누르면 화면 가득 큰 사진(앞뒤로 넘기기, 밀기, ✕·바깥·Esc로 닫기).
+- 시트: `게시판`(게시판ID, 이름, 보기, 순서), `게시글`(글ID, 게시판ID, 제목, 내용, 사진="큰ID:작은ID,…", 작성일시, 고친일시).
 
 ## 출석 입력 화면
 - 접속 → 반 선택 → 이번 주일 날짜 자동 선택 → 학생 목록

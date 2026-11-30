@@ -1,6 +1,6 @@
 // 웹앱 진입점과 시트 메뉴.
 
-var PAGES = ['attendance', 'dashboard', 'admin'];
+var PAGES = ['attendance', 'board', 'dashboard', 'admin'];
 
 // 링크 뒤의 ?page= 값으로 화면을 고른다. 없거나 모르는 값이면 출석 입력.
 function doGet(e) {

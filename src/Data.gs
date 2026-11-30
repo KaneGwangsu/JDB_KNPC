@@ -31,6 +31,10 @@ function cacheRemove_(key) { return backend_().cacheRemove(key); }
 function newToken_() { return backend_().newToken(); }
 // 지금 스프레드시트 파일을 같은 폴더에 복사하고 복사본 주소를 돌려준다 (명단 교체 전 보관용).
 function copySpreadsheet_(name) { return backend_().copySpreadsheet(name); }
+// 게시판 사진: 드라이브 폴더에 저장·읽기·휴지통. data는 base64 글자.
+function savePhoto_(data, mime, name) { return backend_().savePhoto(data, mime, name); }
+function readPhoto_(id) { return backend_().readPhoto(id); }
+function trashPhoto_(id) { return backend_().trashPhoto(id); }
 
 // ── 대시보드 서버 기억 ───────────────────────────────
 // getDashboardData 결과를 5분 기억한다. 한 칸에 100KB까지라 조각으로 나눠 넣는다.
@@ -215,6 +219,29 @@ function createSheetBackend_() {
     cachePut: function (key, value, seconds) { CacheService.getScriptCache().put(key, value, seconds); },
     cacheRemove: function (key) { CacheService.getScriptCache().remove(key); },
     newToken: function () { return Utilities.getUuid(); },
+    // 사진 폴더는 스프레드시트와 같은 폴더에 한 번 만들고 BOARD_FOLDER_ID에 적어 둔다. 공유 설정은 바꾸지 않는다(나만 보기).
+    savePhoto: function (data, mime, name) {
+      var props = PropertiesService.getScriptProperties();
+      var folder = null;
+      var folderId = props.getProperty('BOARD_FOLDER_ID');
+      if (folderId) {
+        try { folder = DriveApp.getFolderById(folderId); } catch (e) { folder = null; }
+      }
+      if (!folder) {
+        var parents = DriveApp.getFileById(ss.getId()).getParents();
+        var parent = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+        folder = parent.createFolder('출석부 게시판 사진');
+        props.setProperty('BOARD_FOLDER_ID', folder.getId());
+      }
+      return folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name)).getId();
+    },
+    readPhoto: function (id) {
+      var blob = DriveApp.getFileById(id).getBlob();
+      return { mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+    },
+    trashPhoto: function (id) {
+      try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* 이미 없으면 그만 */ }
+    },
     copySpreadsheet: function (name) {
       var file = DriveApp.getFileById(ss.getId());
       var parents = file.getParents();

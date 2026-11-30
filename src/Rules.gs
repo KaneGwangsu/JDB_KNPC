@@ -551,6 +551,70 @@ function planBulkPresent(p) {
   return plan;
 }
 
+// ── 게시판 ───────────────────────────────────────────
+// 게시판(탭)마다 보기가 '모두'(첫 화면 비밀번호 이상) 또는 '행정팀'(열람용·관리자)이다. 글은 관리자만 쓴다.
+// 글의 사진 칸은 "큰사진ID:작은사진ID"를 쉼표로 이은 글자다. 사진 파일은 구글 드라이브 폴더에 있다.
+
+var BOARD_VIEWS = ['모두', '행정팀'];
+var DEFAULT_BOARDS = [
+  { 게시판ID: 'B1', 이름: '전체 공지', 보기: '모두', 순서: '1' },
+  { 게시판ID: 'B2', 이름: '행정팀 공지', 보기: '행정팀', 순서: '2' },
+];
+var BOARD_LIMITS = { name: 20, title: 100, body: 5000, photos: 10 };
+
+// 순서대로, 볼 수 있는 게시판만
+function boardsFor(boards, staff) {
+  return boards
+    .filter(function (b) { return staff || b.보기 !== '행정팀'; })
+    .slice()
+    .sort(function (a, b) { return (Number(a.순서) || 0) - (Number(b.순서) || 0); });
+}
+
+function parsePhotos(text) {
+  return String(text || '').split(',').map(function (pair) { return pair.trim(); }).filter(Boolean).map(function (pair) {
+    var parts = pair.split(':');
+    return { full: parts[0], thumb: parts[1] || parts[0] };
+  });
+}
+
+function photosText(list) {
+  return list.map(function (p) { return p.full + ':' + p.thumb; }).join(',');
+}
+
+// 'B3', 'P12'처럼 접두어 뒤 숫자 중 가장 큰 것 + 1
+function nextRowId(rows, field, prefix) {
+  var max = 0;
+  rows.forEach(function (r) {
+    var id = String(r[field] || '');
+    if (id.indexOf(prefix) !== 0) return;
+    var n = Number(id.slice(prefix.length));
+    if (n > max) max = n;
+  });
+  return prefix + (max + 1);
+}
+
+// p = { 이름, 보기 }, others = 다른 게시판들 → 오류 문구 배열
+function validateBoard(p, others) {
+  var errors = [];
+  var name = cleanName_(p.이름);
+  if (!name) errors.push('게시판 이름을 넣어 주세요.');
+  else if (name.length > BOARD_LIMITS.name) errors.push('게시판 이름은 ' + BOARD_LIMITS.name + '자까지예요.');
+  else if (others.some(function (b) { return b.이름 === name; })) errors.push('같은 이름의 게시판이 있어요.');
+  if (BOARD_VIEWS.indexOf(p.보기) < 0) errors.push('누가 볼지 골라 주세요.');
+  return errors;
+}
+
+// p = { 제목, 내용, photoCount } → 오류 문구 배열
+function validatePost(p) {
+  var errors = [];
+  var title = String(p.제목 || '').trim();
+  if (!title) errors.push('제목을 넣어 주세요.');
+  else if (title.length > BOARD_LIMITS.title) errors.push('제목은 ' + BOARD_LIMITS.title + '자까지예요.');
+  if (String(p.내용 || '').length > BOARD_LIMITS.body) errors.push('내용은 ' + BOARD_LIMITS.body + '자까지예요.');
+  if (p.photoCount > BOARD_LIMITS.photos) errors.push('사진은 한 글에 ' + BOARD_LIMITS.photos + '장까지예요.');
+  return errors;
+}
+
 // ── 시트 구조 ────────────────────────────────────────
 // 탭 이름과 열 이름. 시트를 처음 만들 때와 가짜 저장소가 쓴다. 코드는 열 이름으로 값을 찾는다.
 
@@ -562,4 +626,6 @@ var TABLES = {
   집계제외주: ['날짜', '사유'],
   설정: ['항목', '값'],
   명단붙여넣기: ROSTER_HEADERS,
+  게시판: ['게시판ID', '이름', '보기', '순서'],
+  게시글: ['글ID', '게시판ID', '제목', '내용', '사진', '작성일시', '고친일시'],
 };

@@ -259,14 +259,16 @@ function handleRelogin(err) {
   return true;
 }
 
-// 화면 아래 탭 바: 출석 체크 / 출석 현황 / 관리. 지금 화면에 aria-current를 단다.
+// 화면 아래 탭 바: 출석 체크 / 게시판 / 출석 현황 / 관리. 지금 화면에 aria-current를 단다.
 var TAB_ICONS = {
   attendance: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm2.3 8.4l-1.4 1.4 3.6 3.6 6.6-6.6-1.4-1.4-5.2 5.2z"/></svg>',
+  board: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 4v2h10V7H7zm0 4v2h10v-2H7zm0 4v2h6v-2H7z"/></svg>',
   dashboard: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="11" width="4" height="9" rx="1.5"/><rect x="10" y="4" width="4" height="16" rx="1.5"/><rect x="16" y="8" width="4" height="12" rx="1.5"/></svg>',
   admin: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0 1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/></svg>',
 };
 var TABS = [
   { page: 'attendance', label: '출석 체크' },
+  { page: 'board', label: '게시판' },
   { page: 'dashboard', label: '출석 현황' },
   { page: 'admin', label: '관리' },
 ];
@@ -284,6 +286,10 @@ function startApp() {
   if (bar) bar.innerHTML = tabBarHtml(PAGE);
   if (PAGE === 'attendance') {
     AttendanceView.start();
+    return;
+  }
+  if (PAGE === 'board') {
+    BoardView.start();
     return;
   }
   if (PAGE === 'dashboard') {

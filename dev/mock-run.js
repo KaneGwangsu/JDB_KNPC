@@ -21,11 +21,14 @@
   // 미리보기 비밀번호: 관리자 test1234, 열람 view1234, 첫 화면 knpcjdb
   DB_BACKEND = createFakeBackend(fresh ? {} : saved.tables, { today: today, now: formatTimestamp(now), secrets: { ADMIN_PASSWORD: 'test1234', VIEWER_PASSWORD: 'view1234', ENTRY_PASSWORD: 'knpcjdb', TOKEN_SECRET: 'preview-secret' } });
   if (fresh) loadTestData_();
-  else DB_BACKEND.cache = saved.cache || {};
+  else {
+    DB_BACKEND.cache = saved.cache || {};
+    DB_BACKEND.photos = saved.photos || {};
+  }
 
   function persist() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ today: today, tables: DB_BACKEND.tables, cache: DB_BACKEND.cache }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ today: today, tables: DB_BACKEND.tables, cache: DB_BACKEND.cache, photos: DB_BACKEND.photos }));
     } catch (e) { /* 저장 공간이 없으면 이번 창에서만 유지된다 */ }
   }
   persist();
