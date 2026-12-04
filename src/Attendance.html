@@ -180,7 +180,15 @@ function mergeFresh(fresh, current, snapshot) {
 // 계산은 대시보드와 같은 DashCalc 함수를 쓴다 (예외인정은 출석, 집계 제외 주는 세지 않음).
 var HISTORY_WEEKS = 8;
 var HISTORY_OPEN_KEY = 'attendance.historyOpen';
-var HISTORY_CACHE_KEY = 'cache.history.v1';
+var HISTORY_CACHE_KEY = 'cache.history.v2';
+var HISTORY_FRESH_MS = 5 * 60 * 1000;
+
+// 휴대폰에 저장한 기록({ at: 받은 시각, data })을 다시 받아야 하나. 5분 안에 받은 것은 그대로 쓴다(주일 아침 서버 부담 줄이기).
+// force: 저장한 직후처럼 꼭 새로 받아야 할 때.
+function historyNeedsFetch(entry, now, force) {
+  if (force || !entry || !entry.at) return true;
+  return now - entry.at >= HISTORY_FRESH_MS;
+}
 
 // 점을 찍을 주: dateKey까지, 집계 제외 주를 뺀 최근 8개
 function historyWeeks(hist, dateKey) {
@@ -637,22 +645,26 @@ var AttendanceView = (function () {
     if (box) box.innerHTML = historyInner();
   }
 
-  // 펼쳐져 있으면 지금 반·주일 기록을 저장해 둔 것으로 먼저 보이고, 서버에서 새로 받는다.
-  function loadHistory() {
+  // 펼쳐져 있으면 지금 반·주일 기록을 저장해 둔 것으로 먼저 보이고, 5분이 지났으면(또는 force) 서버에서 새로 받는다.
+  // opt.noFetch: 저장해 둔 것만 보이기 (반 명단을 받는 동안 서버를 두 번 동시에 부르지 않게).
+  function loadHistory(opt) {
+    var o = opt || {};
     if (!historyOpen() || !classKey || !date) return;
     var key = sheetKey(classKey, date);
+    var saved = readJson(HISTORY_CACHE_KEY);
+    var entry = saved && saved.items ? saved.items[key] || null : null;
     if (history.key !== key) {
-      var saved = readJson(HISTORY_CACHE_KEY);
-      history = { key: key, data: saved && saved.items ? saved.items[key] || null : null, loading: false, error: '' };
+      history = { key: key, data: entry ? entry.data : null, loading: false, error: '' };
+      renderHistory();
     }
-    if (history.loading) return;
+    if (o.noFetch || history.loading || !historyNeedsFetch(entry, Date.now(), o.force)) return;
     history.loading = true;
     history.error = '';
     renderHistory();
     var sentClass = classKey;
     var sentDate = date;
     callServer('getClassHistory', adminKey.get(), sentClass, sentDate).then(function (result) {
-      store.set(HISTORY_CACHE_KEY, JSON.stringify(cachePutSheet(readJson(HISTORY_CACHE_KEY), sheetKey(sentClass, sentDate), result)));
+      store.set(HISTORY_CACHE_KEY, JSON.stringify(cachePutSheet(readJson(HISTORY_CACHE_KEY), sheetKey(sentClass, sentDate), { at: Date.now(), data: result })));
       if (history.key !== key) return;
       history.data = result;
       history.loading = false;
@@ -703,7 +715,7 @@ var AttendanceView = (function () {
       members = withOutbox(nextClass, nextDate, copies(cached.members));
       snapshot = copies(members);
       renderSheet();
-      loadHistory();
+      loadHistory({ noFetch: true });
     } else {
       renderLoading();
     }
@@ -715,7 +727,7 @@ var AttendanceView = (function () {
       snapshot = copies(fresh);
       sheet = result;
       renderSheet();
-      if (!cached) loadHistory();
+      loadHistory();
     }, function (err) {
       if (token !== loadToken) return;
       if (handleRelogin(err)) return;
@@ -778,6 +790,7 @@ var AttendanceView = (function () {
         setSaving(false);
         keep();
         showSaved(savedMessage(sentClass, sentDate, result.saved));
+        if (sentClass === classKey && sentDate === date) loadHistory({ force: true });
       }, function (err) {
         setSaving(false);
         if (handleRelogin(err)) return;

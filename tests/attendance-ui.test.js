@@ -185,3 +185,12 @@ test('historyRange: 점이 찍힌 첫 주 ~ 끝 주', () => {
   assert.equal(V.historyRange(hist, W[10]), '9/20 ~ 11/15');
   assert.equal(V.historyRange({ weeks: [], excluded: [] }, W[10]), '');
 });
+
+test('historyNeedsFetch: 5분 안에 받은 기록은 다시 받지 않는다 (저장 뒤에는 다시)', () => {
+  const now = 1000000000;
+  assert.equal(V.historyNeedsFetch(null, now, false), true);
+  assert.equal(V.historyNeedsFetch({ data: {} }, now, false), true, '예전 모양(받은 시각 없음)');
+  assert.equal(V.historyNeedsFetch({ at: now - 60000, data: {} }, now, false), false);
+  assert.equal(V.historyNeedsFetch({ at: now - 6 * 60000, data: {} }, now, false), true);
+  assert.equal(V.historyNeedsFetch({ at: now - 60000, data: {} }, now, true), true);
+});
