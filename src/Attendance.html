@@ -175,6 +175,42 @@ function mergeFresh(fresh, current, snapshot) {
   });
 }
 
+// ── 우리 반 출석 기록 (명단 위 접는 칸) ──
+// 서버 getClassHistory가 보낸 대시보드 모양 데이터로, 학생마다 최근 8주 점과 올해 출석률을 만든다.
+// 계산은 대시보드와 같은 DashCalc 함수를 쓴다 (예외인정은 출석, 집계 제외 주는 세지 않음).
+var HISTORY_WEEKS = 8;
+var HISTORY_OPEN_KEY = 'attendance.historyOpen';
+var HISTORY_CACHE_KEY = 'cache.history.v1';
+
+// 점을 찍을 주: dateKey까지, 집계 제외 주를 뺀 최근 8개
+function historyWeeks(hist, dateKey) {
+  return hist.weeks.filter(function (w) { return w <= dateKey && dcIsExcluded(hist, w) === null; }).slice(-HISTORY_WEEKS);
+}
+
+// [{ 학생ID, 이름, dots: ['o'|'x'|'-'], rate, 장기결석 }] — 출석 명단 순서, 학생만.
+// 점은 그 반(또는 다른 반)에 있던 주와 기록이 있는 주만 (새친구는 들어온 뒤부터).
+function historyRows(hist, members, dateKey) {
+  var weeks = historyWeeks(hist, dateKey);
+  var byId = {};
+  hist.roster.forEach(function (r) { byId[r.id] = r; });
+  return members.filter(function (m) { return m.구분 === '학생'; }).map(function (m) {
+    var r = byId[m.학생ID];
+    var dots = !r ? [] : weeks.filter(function (w) { return dcHas_(r, w) || dcMemberAt(r, w) !== null; }).map(function (w) {
+      if (!dcHas_(r, w)) return '-';
+      return r[w] === 1 ? 'o' : 'x';
+    });
+    return { 학생ID: m.학생ID, 이름: m.표시이름, dots: dots, rate: r ? dcRate(hist, r, null, dateKey) : null, 장기결석: !!m.장기결석 };
+  });
+}
+
+// "9/20 ~ 11/15" (점을 찍는 첫 주 ~ 끝 주)
+function historyRange(hist, dateKey) {
+  var weeks = historyWeeks(hist, dateKey);
+  if (!weeks.length) return '';
+  var md = function (key) { var p = key.split('-'); return Number(p[1]) + '/' + Number(p[2]); };
+  return md(weeks[0]) + ' ~ ' + md(weeks[weeks.length - 1]);
+}
+
 // 입력한 이름의 앞뒤 공백을 지우고 안쪽 공백은 하나로 줄인다 (서버 cleanName_과 같은 규칙).
 function cleanTypedName(text) {
   return String(text || '').replace(/\s+/g, ' ').trim();
@@ -278,6 +314,8 @@ var AttendanceView = (function () {
   var snapshot = [];
   var saving = false;
   var loadToken = 0;
+  // 우리 반 출석 기록: 지금 보이는 반·주일 키, 받은 데이터, 받는 중인지, 오류 문구
+  var history = { key: '', data: null, loading: false, error: '' };
   var bound = false;
 
   function app() { return document.getElementById('app'); }
@@ -542,6 +580,7 @@ var AttendanceView = (function () {
       '<select class="date-select" data-act="date" aria-label="날짜">' + options + '</select>' +
       '<button type="button" class="btn" data-act="next" aria-label="다음 주일"' + (at < 0 || at >= sundays.length - 1 ? ' disabled' : '') + '>▶</button>' +
       '</div>' +
+      '<section id="history" class="history">' + historyInner() + '</section>' +
       '<div class="hero"><h2 class="hero-title">오늘 온 친구를<br>눌러 주세요</h2>' +
       '<div class="progress-row"><span>지금까지 <b>' + progress.present + '명</b> 왔어요</span>' +
       '<span class="progress-num">' + progress.present + ' / ' + progress.total + '</span></div>' +
@@ -561,6 +600,76 @@ var AttendanceView = (function () {
       '<button type="button" class="btn btn-primary btn-block btn-save" data-act="save"' + (saving || !members.length ? ' disabled' : '') + '>' +
       (saving ? '저장 중…' : '저장하기') + '</button></div></div>';
     app().innerHTML = html;
+  }
+
+  // ── 우리 반 출석 기록 칸 ──
+
+  function historyOpen() {
+    return store.get(HISTORY_OPEN_KEY) === '1';
+  }
+
+  function historyInner() {
+    var open = historyOpen();
+    var data = history.key === sheetKey(classKey, date) ? history.data : null;
+    var head = '<button type="button" class="history-toggle" data-act="history" aria-expanded="' + open + '">' +
+      '<span>' + (open ? '▾ 우리 반 출석 기록 접기' : '▸ 우리 반 출석 기록 보기') + '</span>' +
+      '<span class="history-range">' + esc(open && data ? historyRange(data, date) : '최근 8주') + '</span></button>';
+    if (!open) return head;
+    if (!data) {
+      return head + '<p class="history-note">' + esc(history.error || '불러오는 중이에요') + '</p>';
+    }
+    var rows = historyRows(data, members, date);
+    if (!rows.length) return head + '<p class="history-note">이 반에는 학생이 없어요.</p>';
+    return head + '<ul class="history-list">' + rows.map(function (r) {
+      return '<li class="history-row"><span class="history-name">' + esc(r.이름) +
+        (r.장기결석 ? ' <span class="history-tag">장기결석</span>' : '') + '</span>' +
+        '<span class="history-dots" aria-label="최근 출석 ' + r.dots.filter(function (d) { return d === 'o'; }).length + '번, 결석 ' +
+        r.dots.filter(function (d) { return d === 'x'; }).length + '번">' +
+        r.dots.map(function (d) { return '<i class="dot dot-' + (d === 'o' ? 'on' : (d === 'x' ? 'off' : 'none')) + '"></i>'; }).join('') + '</span>' +
+        '<span class="history-rate">' + (r.rate === null ? '—' : r.rate + '%') + '</span></li>';
+    }).join('') + '</ul>' +
+      (history.error ? '<p class="history-note">' + esc(history.error) + '</p>' : '') +
+      '<p class="history-note">● 출석 ○ 결석 · 기록 없음 · 수련회처럼 빠진 주는 세지 않아요</p>';
+  }
+
+  function renderHistory() {
+    var box = app().querySelector('#history');
+    if (box) box.innerHTML = historyInner();
+  }
+
+  // 펼쳐져 있으면 지금 반·주일 기록을 저장해 둔 것으로 먼저 보이고, 서버에서 새로 받는다.
+  function loadHistory() {
+    if (!historyOpen() || !classKey || !date) return;
+    var key = sheetKey(classKey, date);
+    if (history.key !== key) {
+      var saved = readJson(HISTORY_CACHE_KEY);
+      history = { key: key, data: saved && saved.items ? saved.items[key] || null : null, loading: false, error: '' };
+    }
+    if (history.loading) return;
+    history.loading = true;
+    history.error = '';
+    renderHistory();
+    var sentClass = classKey;
+    var sentDate = date;
+    callServer('getClassHistory', adminKey.get(), sentClass, sentDate).then(function (result) {
+      store.set(HISTORY_CACHE_KEY, JSON.stringify(cachePutSheet(readJson(HISTORY_CACHE_KEY), sheetKey(sentClass, sentDate), result)));
+      if (history.key !== key) return;
+      history.data = result;
+      history.loading = false;
+      renderHistory();
+    }, function (err) {
+      if (history.key !== key) return;
+      history.loading = false;
+      if (handleRelogin(err)) return;
+      history.error = shouldQueue(err) ? (history.data ? '인터넷이 안 돼서 지난번 기록을 보여 드려요.' : '인터넷 연결을 확인해 주세요.') : err.message;
+      renderHistory();
+    });
+  }
+
+  function toggleHistory() {
+    store.set(HISTORY_OPEN_KEY, historyOpen() ? '0' : '1');
+    renderHistory();
+    loadHistory();
   }
 
   // 아직 못 보낸 출석이 있으면 그 내용을 명단에 덮어쓴다 (보관함이 휴대폰의 최신 상태).
@@ -594,6 +703,7 @@ var AttendanceView = (function () {
       members = withOutbox(nextClass, nextDate, copies(cached.members));
       snapshot = copies(members);
       renderSheet();
+      loadHistory();
     } else {
       renderLoading();
     }
@@ -605,6 +715,7 @@ var AttendanceView = (function () {
       snapshot = copies(fresh);
       sheet = result;
       renderSheet();
+      if (!cached) loadHistory();
     }, function (err) {
       if (token !== loadToken) return;
       if (handleRelogin(err)) return;
@@ -741,6 +852,7 @@ var AttendanceView = (function () {
     else if (act === 'prev') leave(function () { openSheet(classKey, info.sundays[at - 1]); });
     else if (act === 'next') leave(function () { openSheet(classKey, info.sundays[at + 1]); });
     else if (act === 'save') save();
+    else if (act === 'history') toggleHistory();
     else if (act === 'new-friend') addFriend();
     else if (act === 'exception') {
       updateMember(target.closest('li').getAttribute('data-id'), toggleException);

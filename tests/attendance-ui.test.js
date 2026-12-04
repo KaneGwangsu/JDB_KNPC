@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
-const V = load(['src/App.html', 'src/Attendance.html']);
+const V = load(['src/App.html', 'src/Attendance.html', 'src/DashCalc.html']);
 
 const cls = (반, 학년, 반이름) => ({ 반, 학년, 반이름, 담당교사: 't', 구분: '학생' });
 const classes = [cls('1학년 1반', '1학년', '1반'), cls('2학년 1반', '2학년', '1반'), cls('성경고사반', '', '성경고사반'), cls('행정팀', '', '행정팀')];
@@ -142,4 +142,46 @@ test('localSunday: 주일이면 그날, 아니면 지난 주일', () => {
   assert.equal(V.localSunday(new Date(2026, 10, 29, 9, 0)), '2026-11-29');
   assert.equal(V.localSunday(new Date(2026, 11, 5, 23, 0)), '2026-11-29');
   assert.equal(V.localSunday(new Date(2027, 0, 2, 8, 0)), '2026-12-27');
+});
+
+// ── 우리 반 출석 기록 ──
+const W = ['2026-09-06', '2026-09-13', '2026-09-20', '2026-09-27', '2026-10-04', '2026-10-11', '2026-10-18', '2026-10-25', '2026-11-01', '2026-11-08', '2026-11-15'];
+const hist = {
+  시작주일: W[0],
+  weeks: W,
+  excluded: [{ week: W[3], reason: '수련회' }],
+  roster: [
+    { id: 'S1', role: '학생', moves: [{ from: W[0], cls: '1학년 1반' }], [W[0]]: 1, [W[1]]: 0, [W[2]]: 1, [W[3]]: 0, [W[4]]: 1, [W[5]]: 1, [W[7]]: 0, [W[8]]: 1, [W[9]]: 1, [W[10]]: 0 },
+    { id: 'S2', role: '학생', moves: [{ from: W[0], cls: '' }, { from: W[9], cls: '1학년 1반' }], [W[9]]: 1, [W[10]]: 1 },
+    { id: 'S3', role: '학생', moves: [{ from: W[0], cls: '1학년 1반' }] },
+  ],
+};
+const mem = (id, extra) => Object.assign({ 학생ID: id, 구분: '학생', 표시이름: '이름' + id, 장기결석: false }, extra);
+
+test('historyRows: 학생만, 명단 순서, 제외 주 빼고 최근 8주, 그 주일까지만', () => {
+  const rows = plain(V.historyRows(hist, [mem('T1', { 구분: '담임교사' }), mem('S3'), mem('S1', { 장기결석: true }), mem('S2')], W[10]));
+  assert.deepEqual(rows.map(r => r.학생ID), ['S3', 'S1', 'S2']);
+  const s1 = rows.find(r => r.학생ID === 'S1');
+  // 제외 주 W[3]을 빼면 W[0..2],W[4..10] = 10주 → 최근 8주 = W[2],W[4..10]
+  assert.deepEqual(s1.dots, ['o', 'o', 'o', '-', 'x', 'o', 'o', 'x']);
+  assert.equal(s1.장기결석, true);
+  assert.equal(s1.이름, '이름S1');
+  assert.equal(s1.rate, V.dcRate(hist, hist.roster[0], null, W[10]));
+  const past = plain(V.historyRows(hist, [mem('S1')], W[5]))[0];
+  assert.deepEqual(past.dots, ['o', 'x', 'o', 'o', 'o']);
+  assert.equal(past.rate, 80);
+});
+
+test('historyRows: 새친구는 들어온 뒤 주만, 기록 없는 학생은 점 없이 —', () => {
+  const rows = plain(V.historyRows(hist, [mem('S2'), mem('S3'), mem('S9')], W[10]));
+  assert.deepEqual(rows[0].dots, ['o', 'o']);
+  assert.equal(rows[0].rate, 100);
+  assert.deepEqual(rows[1].dots, ['-', '-', '-', '-', '-', '-', '-', '-']);
+  assert.equal(rows[1].rate, null);
+  assert.deepEqual([rows[2].dots, rows[2].rate], [[], null]);
+});
+
+test('historyRange: 점이 찍힌 첫 주 ~ 끝 주', () => {
+  assert.equal(V.historyRange(hist, W[10]), '9/20 ~ 11/15');
+  assert.equal(V.historyRange({ weeks: [], excluded: [] }, W[10]), '');
 });
