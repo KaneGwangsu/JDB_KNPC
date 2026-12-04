@@ -4,18 +4,18 @@
 
 ## 진행 상태
 - 현재 단계: **3단계(명단 관리·장기결석 자동 판정·예외인정) 구현 완료, 실제 배포 확인 대기**. 대시보드 다시 만들기까지 모두 구현 완료.
-  - 3단계 설계: [docs/superpowers/specs/2026-10-25-roster-admin-design.md](docs/superpowers/specs/2026-10-25-roster-admin-design.md)
-  - 3단계 계획: [docs/superpowers/plans/2026-10-25-roster-admin.md](docs/superpowers/plans/2026-10-25-roster-admin.md)
-  - 대시보드 다시 만들기 계획: [docs/superpowers/plans/2026-10-25-dashboard-reference.md](docs/superpowers/plans/2026-10-25-dashboard-reference.md)
+  - 3단계 설계: [manual/superpowers/specs/2026-10-25-roster-admin-design.md](manual/superpowers/specs/2026-10-25-roster-admin-design.md)
+  - 3단계 계획: [manual/superpowers/plans/2026-10-25-roster-admin.md](manual/superpowers/plans/2026-10-25-roster-admin.md)
+  - 대시보드 다시 만들기 계획: [manual/superpowers/plans/2026-10-25-dashboard-reference.md](manual/superpowers/plans/2026-10-25-dashboard-reference.md)
   - 붙여 넣는 파일: `deploy/Code.gs`(합친 .gs) + HTML 8개(Index, Styles, App, Attendance, DashCalc, Dashboard, Admin, Board). src를 고치면 `node dev/build-deploy.js`로 다시 만든다.
-  - 대시보드 다시 만들기 설계: [docs/superpowers/specs/2026-10-25-dashboard-reference-design.md](docs/superpowers/specs/2026-10-25-dashboard-reference-design.md) (화면·데이터 기준은 `reference/` 폴더)
-  - 2단계 계획: [docs/superpowers/plans/2026-10-24-phase2-dashboard.md](docs/superpowers/plans/2026-10-24-phase2-dashboard.md)
+  - 대시보드 다시 만들기 설계: [manual/superpowers/specs/2026-10-25-dashboard-reference-design.md](manual/superpowers/specs/2026-10-25-dashboard-reference-design.md) (화면·데이터 기준은 `reference/` 폴더)
+  - 2단계 계획: [manual/superpowers/plans/2026-10-24-phase2-dashboard.md](manual/superpowers/plans/2026-10-24-phase2-dashboard.md)
   - 작업 브랜치: `phase2-dashboard` (`phase1-attendance-input` 위에 이어짐, main에는 아직 안 합침)
-  - 미리보기 비밀번호: 관리자 `test1234`, 열람용 `view1234`, 첫 화면 `knpcjdb` (`dev/mock-run.js`, 미리보기 전용)
+  - 미리보기 비밀번호: 관리자 `test1234`, 열람용 `view1234`, 첫 화면 `entry1234` (`dev/mock-run.js`, 미리보기 전용)
   - 서버 함수 규칙: 화면이 부르는 함수만 이름 끝에 `_`가 없다. 나머지는 모두 `_`로 끝낸다 (웹에서 누구나 부를 수 있기 때문). `tests/public-api.test.js`가 지킨다.
-  - 설계 문서: [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](docs/superpowers/specs/2026-10-24-attendance-webapp-design.md)
-  - 1단계 계획: [docs/superpowers/plans/2026-10-24-phase1-attendance-input.md](docs/superpowers/plans/2026-10-24-phase1-attendance-input.md)
-  - 배포 안내 (비개발자용): [docs/배포안내.md](docs/배포안내.md)
+  - 설계 문서: [manual/superpowers/specs/2026-10-24-attendance-webapp-design.md](manual/superpowers/specs/2026-10-24-attendance-webapp-design.md)
+  - 1단계 계획: [manual/superpowers/plans/2026-10-24-phase1-attendance-input.md](manual/superpowers/plans/2026-10-24-phase1-attendance-input.md)
+  - 배포 안내 (비개발자용): [manual/배포안내.md](manual/배포안내.md)
 - 미리보기: `.claude/launch.json`의 `preview` (http://localhost:5173/index.html, `?page=`, `?fail=함수이름`, `?busy=1`). 저장한 내용은 그 브라우저에 남고, `?reset=1`이면 테스트 데이터로 새로 시작한다.
 - 코드는 `src/`(Apps Script 편집기에 붙여 넣는 파일), 테스트는 `tests/`(`npm test`), 미리보기 도구는 `dev/`에 둔다.
 - 시트 구조, 계산 규칙, 화면 동작의 자세한 내용은 설계 문서를 따른다.
@@ -48,7 +48,7 @@
 - **동시 접속 40명 이상**을 견뎌야 한다. 열쇠는 서버에 기억하지 않는 서명 방식(TOKEN_SECRET + 그 역할 비밀번호로 HMAC)이고, 저장 잠금 대기·동시 실행 초과 오류는 화면이 저절로 다시 보낸다(1.5·3·6초). 출석 화면은 앱 정보와 지난번 반 명단을 동시에 부른다(휴대폰 시계로 이번 주일을 미리 짐작). (2026-11-30 사용자 결정)
 
 ## 접속과 권한
-- **첫 화면 비밀번호:** 앱을 열면 먼저 비밀번호를 묻는다(`ENTRY_PASSWORD`, 값 knpcjdb). 열람용·관리자 비밀번호를 넣어도 들어가며 그 권한으로 들어간다. 한 번 넣으면 그 휴대폰(localStorage)에 기억해 400일 동안 묻지 않는다. 비밀번호를 바꾸면 그 역할로 기억한 휴대폰은 다시 넣어야 한다. 출석 화면 서버 함수도 열쇠를 확인한다. (2026-11-30 사용자 결정)
+- **첫 화면 비밀번호:** 앱을 열면 먼저 비밀번호를 묻는다(`ENTRY_PASSWORD`. 실제 값은 저장소에 적지 않는다. 저장소가 공개되기 때문). 열람용·관리자 비밀번호를 넣어도 들어가며 그 권한으로 들어간다. 한 번 넣으면 그 휴대폰(localStorage)에 기억해 400일 동안 묻지 않는다. 비밀번호를 바꾸면 그 역할로 기억한 휴대폰은 다시 넣어야 한다. 출석 화면 서버 함수도 열쇠를 확인한다. (2026-11-30 사용자 결정)
 - 역할: 첫 화면(member) < 열람(viewer) < 관리자(admin). 위 역할은 아래 역할의 일을 모두 한다. 비밀번호가 같으면 높은 역할.
 - 로그인 잠금: 누가 틀렸는지 알 수 없어 전체에 건다. **30번** 틀리면 10분 막는다. 맞는 비밀번호는 잠금을 기다리지 않는다. (2026-11-30 사용자 결정)
 - 출석 입력: 첫 화면 비밀번호로 들어와 반 선택

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Google Apps Script(V8), HtmlService, Google Sheets, PropertiesService, CacheService, Chart.js 4.4.1(cdnjs), Node.js v24 `node --test`.
 
-**Spec:** [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](../specs/2026-10-24-attendance-webapp-design.md) (5.4~5.8, 6.3, 7, 9장) · 요구사항 [CLAUDE.md](../../../CLAUDE.md) · 1단계 계획 [2026-10-24-phase1-attendance-input.md](2026-10-24-phase1-attendance-input.md)
+**Spec:** [manual/superpowers/specs/2026-10-24-attendance-webapp-design.md](../specs/2026-10-24-attendance-webapp-design.md) (5.4~5.8, 6.3, 7, 9장) · 요구사항 [CLAUDE.md](../../../CLAUDE.md) · 1단계 계획 [2026-10-24-phase1-attendance-input.md](2026-10-24-phase1-attendance-input.md)
 
 **실행 전 준비:** 1단계 검토 결과는 `phase1-attendance-input` 브랜치에 반영되어 있다(`f6a8cab`). 그 끝에서 `phase2-dashboard` 브랜치를 만들어 작업한다.
 
@@ -25,7 +25,7 @@
 | `src/Dashboard.html` (새 파일) | 대시보드 화면 | 6–7 |
 | `src/Index.html`, `src/Styles.html` | `Dashboard` 포함, 대시보드 모양 | 6–7 |
 | `dev/build-preview.js`, `dev/mock-run.js` | 새 서버 파일 포함, 미리보기 관리자 비밀번호 | 6 |
-| `docs/배포안내.md` | 새 파일 3개, 관리자 비밀번호 설정, 대시보드 링크 | 8 |
+| `manual/배포안내.md` | 새 파일 3개, 관리자 비밀번호 설정, 대시보드 링크 | 8 |
 
 ## Global Constraints
 
@@ -742,9 +742,9 @@ git commit -m "feat: 출석 인원, 출석률, 행정팀 탭과 개인 이력"
 ### Task 8: 배포 안내 갱신과 실제 배포 확인
 
 **Files:**
-- Modify: `docs/배포안내.md`, `CLAUDE.md`
+- Modify: `manual/배포안내.md`, `CLAUDE.md`
 
-- [ ] **Step 1: `docs/배포안내.md` 고치기**
+- [ ] **Step 1: `manual/배포안내.md` 고치기**
   - 3단계 파일 표에 `Stats`(스크립트), `Auth`(스크립트), `Dashboard`(HTML)를 추가한다 (모두 13개)
   - 새 단계 "관리자 비밀번호 정하기": **프로젝트 설정(톱니바퀴) → 스크립트 속성 → 스크립트 속성 추가**, 속성 `ADMIN_PASSWORD`, 값은 관리자만 아는 비밀번호. 바꿀 때도 같은 곳에서 고친다. 5번 틀리면 10분 잠긴다는 것도 적는다
   - 6단계 뒤에 "대시보드 링크": 웹앱 주소 뒤에 `?page=dashboard`를 붙인 주소. 누구나 볼 수 있고, 결석 사유는 `관리자 보기`에 비밀번호를 넣어야 보인다
@@ -776,6 +776,6 @@ Expected: PASS
 - [ ] **Step 5: 커밋**
 
 ```bash
-git add docs/배포안내.md CLAUDE.md
+git add manual/배포안내.md CLAUDE.md
 git commit -m "docs: 2단계 대시보드 배포 안내"
 ```

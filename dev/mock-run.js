@@ -18,8 +18,8 @@
     if (params.get('reset') !== '1') saved = JSON.parse(localStorage.getItem(STORE_KEY));
   } catch (e) { saved = null; }
   var fresh = !saved || saved.today !== today;
-  // 미리보기 비밀번호: 관리자 test1234, 열람 view1234, 첫 화면 knpcjdb
-  DB_BACKEND = createFakeBackend(fresh ? {} : saved.tables, { today: today, now: formatTimestamp(now), secrets: { ADMIN_PASSWORD: 'test1234', VIEWER_PASSWORD: 'view1234', ENTRY_PASSWORD: 'knpcjdb', TOKEN_SECRET: 'preview-secret' } });
+  // 미리보기 비밀번호: 관리자 test1234, 열람 view1234, 첫 화면 entry1234
+  DB_BACKEND = createFakeBackend(fresh ? {} : saved.tables, { today: today, now: formatTimestamp(now), secrets: { ADMIN_PASSWORD: 'test1234', VIEWER_PASSWORD: 'view1234', ENTRY_PASSWORD: 'entry1234', TOKEN_SECRET: 'preview-secret' } });
   if (fresh) loadTestData_();
   else {
     DB_BACKEND.cache = saved.cache || {};

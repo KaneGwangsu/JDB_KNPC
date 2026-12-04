@@ -8,7 +8,7 @@
 
 **Tech Stack:** Google Apps Script(V8), HtmlService, d3 7.8.5(cdnjs), Node `node --test`(vm 로더 `tests/helpers/load.js`)
 
-**Spec:** [docs/superpowers/specs/2026-10-25-dashboard-reference-design.md](../specs/2026-10-25-dashboard-reference-design.md) — 화면 기준은 `reference/dashboard_reference.html`, `reference/REFERENCE.md`
+**Spec:** [manual/superpowers/specs/2026-10-25-dashboard-reference-design.md](../specs/2026-10-25-dashboard-reference-design.md) — 화면 기준은 `reference/dashboard_reference.html`, `reference/REFERENCE.md`
 
 ## Global Constraints
 
@@ -806,7 +806,7 @@ git commit -m "feat: 반별 출석부, 개인별 출석률, 장기결석자 관�
 ### Task 9: 배포 파일, 안내 문서, 기준 문서
 
 **Files:**
-- Modify: `deploy/Code.gs` (다시 만듦), `docs/배포안내.md`, `CLAUDE.md` (진행 상태)
+- Modify: `deploy/Code.gs` (다시 만듦), `manual/배포안내.md`, `CLAUDE.md` (진행 상태)
 - Test: 없음 (명령 결과로 확인)
 
 **Interfaces:**
@@ -817,7 +817,7 @@ git commit -m "feat: 반별 출석부, 개인별 출석률, 장기결석자 관�
 Run: `node dev/build-deploy.js`
 Expected: `deploy/Code.gs N줄` 출력. `grep -c "function getDashboardData" deploy/Code.gs` → `1`, `grep -c "function getDashboard(" deploy/Code.gs` → `0`
 
-- [ ] **Step 2: `docs/배포안내.md` 고치기**
+- [ ] **Step 2: `manual/배포안내.md` 고치기**
   - 붙여 넣는 파일 표: Code + HTML 6개(Index, Styles, App, Attendance, **DashCalc**, Dashboard). DashCalc 만드는 법(파일 + → HTML → 이름 `DashCalc`)을 다른 HTML과 같은 문구로.
   - "이미 배포한 시트를 새 코드로 바꿀 때" 절: 코드 붙여 넣기 → **출석부 → 테스트 데이터 만들기** 다시 누르기(담임 추가) → 배포 관리 → 연필 → 새 버전.
   - 막혔을 때 표에 한 줄: "시트를 직접 고쳤는데 대시보드에 안 보여요 → 최대 5분 뒤에 반영돼요. 출석 입력 화면에서 저장하면 바로 반영돼요."
@@ -833,6 +833,6 @@ Expected: 전부 PASS, 실패 0
 - [ ] **Step 5: 커밋**
 
 ```bash
-git add deploy/Code.gs docs/배포안내.md CLAUDE.md
+git add deploy/Code.gs manual/배포안내.md CLAUDE.md
 git commit -m "docs: 새 대시보드 배포 파일과 안내"
 ```

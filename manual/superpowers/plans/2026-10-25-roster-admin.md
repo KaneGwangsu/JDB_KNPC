@@ -8,7 +8,7 @@
 
 **Tech Stack:** Google Apps Script(V8), HtmlService, SheetJS 0.18.5(cdnjs), DriveApp(보관 복사), Node `node --test`
 
-**Spec:** [docs/superpowers/specs/2026-10-25-roster-admin-design.md](../specs/2026-10-25-roster-admin-design.md)
+**Spec:** [manual/superpowers/specs/2026-10-25-roster-admin-design.md](../specs/2026-10-25-roster-admin-design.md)
 
 ## Global Constraints
 
@@ -527,7 +527,7 @@ test('rowsFromPaste: 열 이름 줄이 있어도 없어도', () => {
 ### Task 9: 배포 파일, 안내, 기준 문서
 
 **Files:**
-- Modify: `deploy/Code.gs`(다시 만듦), `docs/배포안내.md`, `CLAUDE.md`(진행 상태)
+- Modify: `deploy/Code.gs`(다시 만듦), `manual/배포안내.md`, `CLAUDE.md`(진행 상태)
 
 - [ ] **Step 1:** Run: `node dev/build-deploy.js` → Expected: `deploy/Code.gs N줄`, `grep -c "function replaceRoster" deploy/Code.gs` → `1`.
 - [ ] **Step 2: 배포안내.md**

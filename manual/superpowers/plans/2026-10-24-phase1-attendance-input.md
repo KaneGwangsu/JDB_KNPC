@@ -8,7 +8,7 @@
 
 **Tech Stack:** Google Apps Script(V8), HtmlService, Google Sheets, Node.js v24 내장 테스트 도구(`node --test`). 외부 라이브러리 없음.
 
-**Spec:** [docs/superpowers/specs/2026-10-24-attendance-webapp-design.md](../specs/2026-10-24-attendance-webapp-design.md) (요구사항 기준: [CLAUDE.md](../../../CLAUDE.md))
+**Spec:** [manual/superpowers/specs/2026-10-24-attendance-webapp-design.md](../specs/2026-10-24-attendance-webapp-design.md) (요구사항 기준: [CLAUDE.md](../../../CLAUDE.md))
 
 **실행 전 준비:** 이 폴더는 아직 git 저장소가 아니다. 실행을 시작할 때 `git init`을 하고, 각 Task 끝의 커밋 단계를 따른다.
 
@@ -30,7 +30,7 @@
 | `src/App.html` | 공통 화면 함수 (서버 호출, 안내, 저장 완료 표시, 날짜 글자) | 8 |
 | `dev/build-preview.js`, `dev/mock-run.js`, `dev/serve.js`, `.claude/launch.json` | 컴퓨터 브라우저 미리보기 | 8 |
 | `src/Attendance.html` | 반 선택·출석 체크·저장 화면 | 9 |
-| `docs/배포안내.md` | 비개발자용 배포·운영 안내 | 10 |
+| `manual/배포안내.md` | 비개발자용 배포·운영 안내 | 10 |
 
 `src/` 안의 파일 이름이 곧 Apps Script 편집기의 파일 이름이다. `tests/`와 `dev/`는 배포하지 않는다.
 
@@ -1092,13 +1092,13 @@ git commit -m "feat: 출석 입력 화면"
 ### Task 10: 배포 안내 문서와 실제 배포 확인
 
 **Files:**
-- Create: `docs/배포안내.md`
+- Create: `manual/배포안내.md`
 - Modify: `CLAUDE.md` (진행 상태)
 
 **Interfaces:**
 - Consumes: `src/`의 모든 파일, 시트 메뉴 `출석부` (Task 8)
 
-- [ ] **Step 1: `docs/배포안내.md` 쓰기**
+- [ ] **Step 1: `manual/배포안내.md` 쓰기**
 
 비개발자가 순서대로 따라 하게 번호를 붙이고, 누를 메뉴 이름을 화면에 보이는 한글 그대로 적는다. 담을 내용:
 1. 구글 시트 새로 만들기 (이름: `중등부 출석부`) → `확장 프로그램 → Apps Script`
@@ -1133,6 +1133,6 @@ Expected: PASS (Task 1–9 테스트 모두)
 - [ ] **Step 5: 커밋**
 
 ```bash
-git add docs/배포안내.md CLAUDE.md
+git add manual/배포안내.md CLAUDE.md
 git commit -m "docs: 1단계 배포 안내"
 ```
