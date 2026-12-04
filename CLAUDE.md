@@ -5,7 +5,7 @@
 ## 진행 상태
 - 현재 단계: **PWA 전환 중 (브랜치 `pwa`, 2026-12-04 사용자 결정)**. 3단계까지와 게시판은 실제 배포(Apps Script 버전 8) 완료. 선생님들은 아직 기존 Apps Script 링크를 쓴다.
   - PWA 설계: [manual/superpowers/specs/2026-12-04-pwa-design.md](manual/superpowers/specs/2026-12-04-pwa-design.md)
-  - PWA 전환 안내 (Pages 켜기, 새 배포, 설치 방법, 시험 체크리스트, 전환 순서): [manual/PWA전환안내.md](manual/PWA전환안내.md)
+  - PWA 전환 안내 (Pages 켜기, 새 배포, 설치 방법, 시험 체크리스트, 전환 순서): [manual/PWA전환안내.md](manual/PWA전환안내.md), GitHub 처음 쓰는 분용: [manual/GitHub처음안내.md](manual/GitHub처음안내.md)
   - 폴더: `docs/` = PWA 화면(GitHub Pages가 공개, `node dev/build-pwa.js`로 만든다, 손으로 고치지 않는다. 단 `docs/config.js`의 `API_URL`은 사람이 적는다), `manual/` = 문서.
   - 서버는 JSON 창구(`src/Router.gs`: doPost `{action,args}` text/plain, doGet `?action=`)도 겸한다. action이 없으면 예전 화면. 화면 코드는 `src/*.html` 한 벌을 두 곳이 함께 쓴다.
   - PWA 미리보기: `.claude/launch.json`의 `pwa` (http://localhost:5174/, 진짜 서버 코드 + 가짜 저장소, `/__fail?on=1`이면 연결 끊김).
