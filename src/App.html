@@ -41,7 +41,49 @@ function isBusyError(message) {
   return /저장 중이에요|simultaneous|too many times|Too many/i.test(String(message || ''));
 }
 
+// PWA(GitHub Pages)에서는 config.js의 API_URL로 서버 JSON 창구를 부른다. Apps Script 화면에서는 google.script.run.
+function usesFetchApi() {
+  return typeof API_URL === 'string' && !!API_URL && !(window.google && window.google.script && window.google.script.run);
+}
+
+// 서버 JSON 창구의 답 글자 → 결과. 실패면 알기 쉬운 문구의 오류.
+function parseApiReply(text) {
+  var data = null;
+  try { data = JSON.parse(text); } catch (e) { data = null; }
+  if (!data || typeof data !== 'object') {
+    // 동시에 너무 많이 부르면 구글이 JSON 대신 오류 화면을 보낸다 → 다시 보내기 대상
+    if (/simultaneous|too many/i.test(String(text))) throw new Error('Too many simultaneous invocations');
+    throw new Error('서버 답을 읽지 못했어요. 잠시 후 다시 해 주세요.');
+  }
+  if (!data.ok) throw new Error(cleanErrorMessage(data.error));
+  return data.result;
+}
+
+function fetchServerOnce(name, args) {
+  var controller = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = setTimeout(function () { if (controller) controller.abort(); }, SERVER_TIMEOUT_MS);
+  // text/plain으로 보내야 브라우저가 사전 확인(CORS preflight) 없이 바로 보낸다.
+  return fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: name, args: args }),
+    redirect: 'follow',
+    signal: controller ? controller.signal : undefined,
+  }).then(function (res) {
+    return res.text();
+  }, function () {
+    throw new Error(OFFLINE_MESSAGE);
+  }).then(function (text) {
+    clearTimeout(timer);
+    return parseApiReply(text);
+  }, function (err) {
+    clearTimeout(timer);
+    throw err && err.message === OFFLINE_MESSAGE ? err : new Error(OFFLINE_MESSAGE);
+  });
+}
+
 function callServerOnce(name, args) {
+  if (usesFetchApi()) return fetchServerOnce(name, args);
   return new Promise(function (resolve, reject) {
     var finished = false;
     var finish = function (fn, value) {
@@ -280,8 +322,116 @@ function tabBarHtml(current) {
   }).join('');
 }
 
+// ── 보내지 못한 출석 (오프라인 보관함) ─────────────────
+// 인터넷이 안 되거나 서버가 바빠 저장하지 못한 출석을 휴대폰에 보관했다가, 연결되면 저절로 다시 보낸다.
+// 보관하는 것은 반 출석부 저장(saveClassSheet)과 전체 반 출석 체크(saveBulkAttendance)뿐이다.
+// 둘 다 같은 내용을 두 번 보내도 결과가 같아서 다시 보내도 안전하다. 열쇠는 보낼 때의 것을 붙인다.
+// item = { key, fn, args(열쇠 뺀 나머지), label, at }
+
+var OUTBOX_KEY = 'outbox.v1';
+var OUTBOX_RETRY_MS = 60000;
+
+// 같은 반·같은 주일은 마지막 것만 남긴다. 전체 반 출석 체크는 같은 주일끼리 체크한 사람을 합친다.
+function outboxPut(list, item) {
+  var old = list.find(function (x) { return x.key === item.key; });
+  var next = item;
+  if (old && item.fn === 'saveBulkAttendance') {
+    var ids = old.args[1].slice();
+    item.args[1].forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    next = Object.assign({}, item, { args: [item.args[0], ids] });
+  }
+  return list.filter(function (x) { return x.key !== item.key; }).concat([next]);
+}
+
+// 이 오류면 보관했다가 다시 보낸다 (인터넷 끊김·시간 초과·서버 바쁨)
+function shouldQueue(err) {
+  var message = err && err.message;
+  return message === OFFLINE_MESSAGE || isBusyError(message) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+}
+
+var Outbox = (function () {
+  var sending = false;
+  var timer = null;
+
+  function list() {
+    try { return JSON.parse(store.get(OUTBOX_KEY) || '[]') || []; } catch (e) { return []; }
+  }
+  function save(items) {
+    store.set(OUTBOX_KEY, JSON.stringify(items));
+    render();
+  }
+  function find(key) {
+    return list().find(function (x) { return x.key === key; }) || null;
+  }
+  function add(item) {
+    save(outboxPut(list(), Object.assign({ at: Date.now() }, item)));
+    schedule();
+  }
+  function remove(key) {
+    save(list().filter(function (x) { return x.key !== key; }));
+  }
+
+  function render() {
+    var bar = document.getElementById('outbox');
+    if (!bar) return;
+    var n = list().length;
+    bar.hidden = n === 0;
+    if (!n) { bar.innerHTML = ''; return; }
+    bar.innerHTML = '<span>보내지 못한 출석 <b>' + n + '건</b> · 연결되면 저절로 보내요</span>' +
+      '<button type="button" class="btn btn-text" data-outbox="send"' + (sending ? ' disabled' : '') + '>' + (sending ? '보내는 중…' : '지금 보내기') + '</button>';
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (list().length) timer = setTimeout(flush, OUTBOX_RETRY_MS);
+  }
+
+  // 오래된 것부터 하나씩 보낸다. 인터넷 문제면 멈추고 다음에 다시. 다른 오류면 그 건은 빼고 알린다.
+  function flush() {
+    if (sending || !list().length || !adminKey.get()) { schedule(); return Promise.resolve(); }
+    sending = true;
+    render();
+    var sent = 0;
+    var next = function () {
+      var item = list()[0];
+      if (!item) return Promise.resolve();
+      return callServerOnce(item.fn, [adminKey.get()].concat(item.args)).then(function () {
+        remove(item.key);
+        sent += 1;
+        return next();
+      }, function (err) {
+        if (shouldQueue(err)) return;
+        if (err.message === RELOGIN_MESSAGE) return;
+        remove(item.key);
+        showError(item.label + ' 저장을 못 했어요: ' + err.message);
+        return next();
+      });
+    };
+    return next().then(function () {
+      sending = false;
+      render();
+      if (sent) showSaved('보관해 둔 출석 ' + sent + '건을 보냈어요');
+      schedule();
+    });
+  }
+
+  function start() {
+    render();
+    var bar = document.getElementById('outbox');
+    if (bar) bar.onclick = function (event) {
+      if (event.target.getAttribute('data-outbox') === 'send') flush();
+    };
+    window.addEventListener('online', function () { flush(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) flush(); });
+    flush();
+  }
+
+  return { add: add, find: find, list: list, flush: flush, start: start };
+})();
+
 function startApp() {
   if (!adminKey.get()) { renderGate(''); return; }
+  if (!startApp.outboxStarted) { startApp.outboxStarted = true; Outbox.start(); }
   var bar = document.getElementById('tabbar');
   if (bar) bar.innerHTML = tabBarHtml(PAGE);
   if (PAGE === 'attendance') {

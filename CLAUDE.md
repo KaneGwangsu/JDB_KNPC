@@ -3,15 +3,21 @@
 이 파일은 프로젝트 요구사항의 기준 문서다. 작업 전에 항상 참고하고, 결정이 바뀌면 이 파일부터 고친다.
 
 ## 진행 상태
-- 현재 단계: **3단계(명단 관리·장기결석 자동 판정·예외인정) 구현 완료, 실제 배포 확인 대기**. 대시보드 다시 만들기까지 모두 구현 완료.
+- 현재 단계: **PWA 전환 중 (브랜치 `pwa`, 2026-12-04 사용자 결정)**. 3단계까지와 게시판은 실제 배포(Apps Script 버전 8) 완료. 선생님들은 아직 기존 Apps Script 링크를 쓴다.
+  - PWA 설계: [manual/superpowers/specs/2026-12-04-pwa-design.md](manual/superpowers/specs/2026-12-04-pwa-design.md)
+  - PWA 전환 안내 (Pages 켜기, 새 배포, 설치 방법, 시험 체크리스트, 전환 순서): [manual/PWA전환안내.md](manual/PWA전환안내.md)
+  - 폴더: `docs/` = PWA 화면(GitHub Pages가 공개, `node dev/build-pwa.js`로 만든다, 손으로 고치지 않는다. 단 `docs/config.js`의 `API_URL`은 사람이 적는다), `manual/` = 문서.
+  - 서버는 JSON 창구(`src/Router.gs`: doPost `{action,args}` text/plain, doGet `?action=`)도 겸한다. action이 없으면 예전 화면. 화면 코드는 `src/*.html` 한 벌을 두 곳이 함께 쓴다.
+  - PWA 미리보기: `.claude/launch.json`의 `pwa` (http://localhost:5174/, 진짜 서버 코드 + 가짜 저장소, `/__fail?on=1`이면 연결 끊김).
+  - 저장소는 공개된다. **비밀번호를 어떤 파일에도 적지 않는다.** 전환할 때 첫 화면 비밀번호를 새로 정한다.
   - 3단계 설계: [manual/superpowers/specs/2026-10-25-roster-admin-design.md](manual/superpowers/specs/2026-10-25-roster-admin-design.md)
   - 3단계 계획: [manual/superpowers/plans/2026-10-25-roster-admin.md](manual/superpowers/plans/2026-10-25-roster-admin.md)
   - 대시보드 다시 만들기 계획: [manual/superpowers/plans/2026-10-25-dashboard-reference.md](manual/superpowers/plans/2026-10-25-dashboard-reference.md)
-  - 붙여 넣는 파일: `deploy/Code.gs`(합친 .gs) + HTML 8개(Index, Styles, App, Attendance, DashCalc, Dashboard, Admin, Board). src를 고치면 `node dev/build-deploy.js`로 다시 만든다.
+  - 붙여 넣는 파일: `deploy/Code.gs`(합친 .gs, Router 포함) + HTML 8개(Index, Styles, App, Attendance, DashCalc, Dashboard, Admin, Board). src를 고치면 `node dev/build-deploy.js`로 다시 만든다.
   - 대시보드 다시 만들기 설계: [manual/superpowers/specs/2026-10-25-dashboard-reference-design.md](manual/superpowers/specs/2026-10-25-dashboard-reference-design.md) (화면·데이터 기준은 `reference/` 폴더)
   - 2단계 계획: [manual/superpowers/plans/2026-10-24-phase2-dashboard.md](manual/superpowers/plans/2026-10-24-phase2-dashboard.md)
-  - 작업 브랜치: `phase2-dashboard` (`phase1-attendance-input` 위에 이어짐, main에는 아직 안 합침)
-  - 미리보기 비밀번호: 관리자 `test1234`, 열람용 `view1234`, 첫 화면 `entry1234` (`dev/mock-run.js`, 미리보기 전용)
+  - 작업 브랜치: `pwa` (`phase2-dashboard` 위에 이어짐, 시험이 끝나면 main에 합친다. main은 그전까지 건드리지 않는다)
+  - 미리보기 비밀번호: 관리자 `test1234`, 열람용 `view1234`, 첫 화면 `entry1234` (`dev/mock-run.js`, `dev/pwa-serve.js`, 미리보기 전용)
   - 서버 함수 규칙: 화면이 부르는 함수만 이름 끝에 `_`가 없다. 나머지는 모두 `_`로 끝낸다 (웹에서 누구나 부를 수 있기 때문). `tests/public-api.test.js`가 지킨다.
   - 설계 문서: [manual/superpowers/specs/2026-10-24-attendance-webapp-design.md](manual/superpowers/specs/2026-10-24-attendance-webapp-design.md)
   - 1단계 계획: [manual/superpowers/plans/2026-10-24-phase1-attendance-input.md](manual/superpowers/plans/2026-10-24-phase1-attendance-input.md)
@@ -41,6 +47,8 @@
 ## 기술 조건
 - Google 시트를 데이터 저장소로 쓰고 Google Apps Script 웹앱으로 배포
 - 운영 비용 0원, 유지보수는 비개발자 1명
+- **PWA (2026-12-04 사용자 결정):** 화면은 GitHub Pages(`docs/`)의 정적 앱, 서버는 Apps Script JSON 창구. manifest(이름 "중등부 출석부", standalone, #3182F6), 아이콘(192·512·maskable·아이폰 180, `dev/build-pwa.js`가 그림), 아이폰 meta, service worker(화면 파일 캐시 먼저, 서버 호출은 네트워크, 버전=내용 해시). 푸시 알림·로그인 기능·유료 서비스·외부 DB는 쓰지 않는다.
+- **휴대폰 저장과 오프라인:** 앱 정보·반 명단(최근 8개)을 휴대폰에 저장해 먼저 보여 주고 뒤에서 새로 받는다. 출석 저장이 인터넷 끊김·서버 바쁨으로 실패하면 보관함(`outbox.v1`)에 두었다가 연결되면 저절로 다시 보내고, 위쪽 주황 띠에 "보내지 못한 출석 N건"을 보인다. 보관 대상은 반 출석부 저장과 전체 반 출석 체크뿐.
 - 모바일 우선
 - 디자인: 글꼴 Pretendard, 토스 느낌의 파란색 강조(#3182F6)와 밝은 회색 바탕·흰 시트, 화면 아래 탭 바(출석 체크 / 게시판 / 출석 현황 / 관리). (2026-11-03, 게시판은 2026-11-30 사용자 결정)
 - 시트에서 데이터를 바로 보고 엑셀로 내보낼 수 있어야 함 (시트는 사람이 읽기 쉬운 형태로 유지)

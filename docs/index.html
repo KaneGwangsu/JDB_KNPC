@@ -1,0 +1,4200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>중등부 출석부</title>
+  <meta name="theme-color" content="#3182f6">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="중등부 출석부">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <style>
+  :root {
+    /* 토스 느낌: 밝은 회색 바탕 + 흰 시트 + 파란 강조 */
+    --bg: #f2f4f6;
+    --surface: #ffffff;
+    --ink: #191f28;
+    --sub: #4e5968;
+    --muted: #6b7684;
+    --line: #e5e8eb;
+    --present: #3182f6;
+    --present-soft: #e8f3ff;
+    --absent: #f04452;
+    --absent-soft: #ffeeee;
+    --accent: #3182f6;
+    --accent-ink: #1b64da;
+    --accent-soft: #e8f3ff;
+    --notice: #fff6d9;
+    --notice-ink: #6b4e00;
+    --danger: #d22030;
+    font-size: 18px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+    word-break: keep-all;
+    -webkit-text-size-adjust: 100%;
+  }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .app { max-width: 560px; margin: 0 auto; padding: 20px 16px 220px; }
+  h1 { font-size: 1.55rem; line-height: 1.35; margin: 8px 0 6px; font-weight: 800; letter-spacing: -0.02em; }
+  .lead { color: var(--sub); margin: 0 0 8px; }
+  .loading, .empty { text-align: center; color: var(--muted); padding: 48px 0; }
+
+  .btn {
+    min-height: 48px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-soft { background: var(--accent-soft); color: var(--accent-ink); }
+  .btn-text { min-height: 44px; padding: 0 8px; background: none; color: var(--accent-ink); }
+
+  /* 하단 탭 바 */
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--bg); padding-bottom: env(safe-area-inset-bottom); }
+  .tabbar:empty { display: none; }
+  .tab { flex: 1 1 0; max-width: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; color: #8b95a1; font-size: 0.65rem; font-weight: 500; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  .tab[aria-current="page"] { color: var(--ink); font-weight: 700; }
+  .btn-block { display: block; width: 100%; }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    color: var(--accent-ink);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .link-row { text-align: center; margin-top: 20px; }
+
+  /* 반 선택 */
+  .group-title { margin: 28px 4px 10px; color: var(--muted); font-size: 0.95rem; font-weight: 700; }
+  .class-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .class-btn {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 76px;
+    padding: 12px 16px;
+    border-radius: 20px;
+    text-align: left;
+  }
+  .class-btn:active { background: var(--accent-soft); }
+  .class-btn .class-name { font-size: 1.15rem; font-weight: 800; }
+  .class-btn .class-teacher { color: var(--muted); font-weight: 600; }
+
+  /* 출석 체크 */
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .sheet-title { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.3; }
+  .sheet-teacher { color: var(--muted); font-weight: 500; }
+  .hero { margin: 18px 4px 6px; }
+  .hero-date { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+  .hero-title { margin: 4px 0 14px; font-size: 1.5rem; line-height: 1.4; font-weight: 800; letter-spacing: -0.02em; }
+  .progress-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--sub); font-size: 0.85rem; }
+  .progress-row b { color: var(--ink); }
+  .progress-num { color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+  .progress { height: 8px; margin-top: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .progress-bar { height: 100%; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
+  .date-nav { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 8px; margin: 14px 0 10px; }
+  .date-nav .btn { padding: 0; font-size: 1.2rem; }
+  .date-select {
+    min-height: 52px;
+    width: 100%;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 800;
+    text-align: center;
+    text-align-last: center;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .counts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 12px; font-weight: 700; }
+  .count-present { color: var(--accent-ink); }
+  .count-absent { color: #d22030; }
+  .count-pending { color: var(--muted); }
+  .notice { margin: 0 0 12px; padding: 12px 16px; border-radius: 14px; background: var(--notice); color: var(--notice-ink); font-weight: 600; }
+
+  .student-list { list-style: none; margin: 12px 0 0; padding: 6px 0; display: flex; flex-direction: column; border-radius: 24px; background: var(--surface); }
+  .student { padding: 12px 16px; border-top: 1px solid var(--bg); background: transparent; }
+  .student:first-child { border-top: 0; }
+  .student.is-present, .student.is-absent { background: transparent; }
+  .student-row { display: flex; align-items: center; gap: 10px; }
+  .student-name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+  .student-tag { display: block; color: var(--muted); font-weight: 600; }
+  /* 전체 반 출석 체크 (행정팀) */
+  .bulk-open { margin-top: 24px; }
+  .bulk-search { width: 100%; margin: 12px 0 0; }
+  .bulk-date { display: block; width: 100%; margin: 14px 0 0; }
+  .bulk-class { margin-top: 10px; }
+  .bulk-head { display: flex; justify-content: space-between; align-items: center; text-align: left; }
+  .bulk-count { color: var(--muted); font-weight: 600; font-size: 0.9rem; }
+  /* 태블릿 표: 학년마다 반이 옆으로, 칸마다 담임 → 학생 */
+  .app.app-bulk { max-width: 1400px; }
+  .app.app-bulk .bulk-col-head { background: var(--surface); }
+  .bulk-grid { display: grid; gap: 6px; margin-bottom: 8px; }
+  .bulk-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .bulk-col-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; padding: 6px 8px; font-weight: 800; font-size: 0.85rem; border-radius: 12px; background: var(--surface); }
+  .bulk-col-head .bulk-count { font-size: 0.75rem; }
+  .bulk-cell { min-height: 44px; padding: 4px 8px; border: 2px solid transparent; border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.85rem; font-weight: 700; line-height: 1.2; text-align: left; cursor: pointer; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; }
+  .bulk-cell small { display: block; font-size: 0.7rem; font-weight: 600; color: var(--muted); }
+  .bulk-cell.cell-teacher { border-color: var(--line); border-style: dashed; }
+  .bulk-cell.cell-absent { background: var(--absent-soft); border-color: var(--absent-soft); color: var(--absent); cursor: default; }
+  .bulk-cell.cell-absent small { color: var(--absent); }
+  .bulk-cell.cell-on { background: var(--present); border-color: var(--present); color: #fff; }
+  .bulk-cell.cell-on small { color: rgba(255,255,255,0.85); }
+  .bulk-cell.cell-saved { background: var(--present-soft); border-color: var(--present-soft); color: var(--present); opacity: 1; cursor: default; }
+  .bulk-cell.cell-saved small { color: var(--present); }
+  .student-tag.tag-teacher { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.75rem; font-weight: 700; vertical-align: 2px; }
+  .toggle { min-width: 68px; padding: 0 12px; border-radius: 999px; background: var(--bg); color: var(--sub); }
+  .toggle.present.on { background: var(--present); color: #fff; }
+  .toggle.absent.on { background: var(--absent); color: #fff; }
+  .btn-exception { display: block; width: 100%; margin-top: 8px; }
+  .btn-exception[hidden] { display: none; }
+  .reason {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 10px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+  }
+
+  .savebar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(61px + env(safe-area-inset-bottom));
+    z-index: 4;
+    padding: 10px 16px 12px;
+    background: rgba(255, 255, 255, 0.97);
+    box-shadow: 0 -8px 24px rgba(25, 31, 40, 0.06);
+  }
+  .savebar-inner { max-width: 528px; margin: 0 auto; }
+  .btn-save { min-height: 56px; border-radius: 16px; font-size: 1.1rem; }
+
+  /* 저장 완료 */
+  .saved {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(242, 244, 246, 0.8);
+  }
+  .saved-card {
+    max-width: 340px;
+    padding: 28px 24px 24px;
+    border-radius: 24px;
+    background: var(--surface);
+    box-shadow: 0 16px 48px rgba(25, 31, 40, 0.16);
+    text-align: center;
+  }
+  .saved-check {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 96px;
+    height: 96px;
+    margin: 0 auto 14px;
+    border-radius: 50%;
+    background: var(--present);
+  }
+  .saved-card p { margin: 0; font-size: 1.15rem; font-weight: 800; }
+
+  /* 보내지 못한 출석 (오프라인 보관함) */
+  .outbox-bar {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+    background: #fff4e5;
+    color: #8a4b00;
+    font-size: 0.9rem;
+  }
+  .outbox-bar[hidden] { display: none; }
+  .outbox-bar .btn-text { color: #8a4b00; font-weight: 800; white-space: nowrap; }
+
+  /* 오류 안내 */
+  .error-bar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(160px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 536px;
+    margin: 0 auto;
+    padding: 12px 12px 12px 16px;
+    border: 0;
+    border-radius: 16px;
+    background: #fff;
+    color: var(--danger);
+    font-weight: 700;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  }
+  .error-bar p { flex: 1; margin: 0; }
+  .error-bar .btn { flex: none; background: #fdecee; color: var(--danger); }
+
+  /* 확인 대화상자 */
+  .dialog-backdrop {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(20, 24, 28, 0.45);
+  }
+  .dialog { width: 100%; max-width: 400px; padding: 24px 20px 16px; border-radius: 24px; background: var(--surface); }
+  .dialog-actions .btn:not(.btn-primary) { background: var(--bg); }
+  .dialog p { margin: 0; font-weight: 700; }
+  .add-friend { margin-top: 14px; }
+  .dialog-actions { display: flex; gap: 10px; margin-top: 20px; }
+  .dialog-actions .btn { flex: 1; }
+  .dialog-input {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    margin-top: 14px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+  }
+
+  /* 관리자 화면 */
+  .admin-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 16px; }
+  .admin-tab[aria-selected=true] { background: var(--accent); color: #fff; }
+  .admin-select { margin-top: 0; }
+  .admin-gap { margin-top: 12px; }
+  .admin-h2 { margin: 28px 0 8px; font-size: 1.1rem; }
+  .admin-list { list-style: none; margin: 12px 0 0; padding: 0; }
+  .admin-item { padding: 16px; margin-bottom: 8px; border-radius: 20px; background: var(--surface); }
+  .admin-item .btn, .admin-actions .btn { background: var(--bg); }
+  .admin-name { overflow-wrap: anywhere; }
+  .admin-sub { color: var(--muted); font-size: 0.9rem; }
+  .admin-tag { display: inline-block; padding: 0 8px; border-radius: 8px; background: var(--bg); color: var(--muted); font-size: 0.85rem; font-weight: 700; }
+  .admin-tag-warn { background: var(--absent-soft); color: var(--absent); }
+  .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .admin-actions .btn { flex: 1 1 auto; padding: 0 12px; }
+  .admin-check { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 8px; }
+  .admin-check input { width: 22px; height: 22px; }
+  .admin-label { display: block; margin-top: 14px; font-weight: 700; }
+  .admin-label .dialog-input { margin-top: 6px; font-weight: 400; }
+  .admin-file { padding: 10px 12px; }
+  .admin-paste { min-height: 160px; padding: 10px 12px; }
+  .admin-count { margin: 0 0 12px; font-weight: 700; }
+  .gate { padding-top: 12vh; }
+
+  /* 게시판 */
+  .board-tabs { display: flex; gap: 8px; margin: 4px -16px 12px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: none; }
+  .board-tabs::-webkit-scrollbar { display: none; }
+  .board-tab { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface); color: var(--sub); font: inherit; font-weight: 600; white-space: nowrap; }
+  .board-tab[aria-selected="true"] { background: var(--ink); color: #fff; }
+  .board-write { margin-bottom: 12px; }
+  .post-kind { display: inline-block; margin-bottom: 6px; padding: 2px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; }
+  .post-kind-teacher { background: var(--accent-soft); color: var(--accent-ink); }
+  .post-kind-admin { background: #fff4e5; color: #b45309; }
+  .post-files, .draft-files { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .post-file { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--bg); color: var(--ink); font: inherit; text-align: left; }
+  .file-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: #8b95a1; color: #fff; font-size: 0.7rem; font-weight: 800; }
+  .file-pdf { background: #e5484d; } .file-doc, .file-docx { background: #2b6cde; } .file-hwp, .file-hwpx { background: #1aa0c8; }
+  .file-xls, .file-xlsx { background: #1f9254; } .file-ppt, .file-pptx { background: #e0692a; }
+  .file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .file-size { flex: none; color: var(--muted); font-size: 0.8rem; }
+  .draft-file { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px 0 12px; border-radius: 14px; background: var(--surface); }
+  .draft-file-remove { flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 0.9rem; }
+  .board-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+  .board-actions .btn { flex: 1; }
+  .post { margin-bottom: 12px; padding: 18px 16px; border-radius: 24px; background: var(--surface); }
+  .post-title { margin: 0; font-size: 1.1rem; line-height: 1.4; }
+  .post-meta { margin: 4px 0 0; color: var(--muted); font-size: 0.8rem; }
+  .post-body { margin-top: 12px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+  .post-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+  .post-photos.is-single { grid-template-columns: 1fr; }
+  .post-photo { position: relative; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--bg); aspect-ratio: 1 / 1; cursor: zoom-in; }
+  .post-photos.is-single .post-photo { aspect-ratio: 4 / 3; }
+  .post-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .post-photo img:not([src]), .draft-photo img:not([src]) { visibility: hidden; }
+  .post-photo img.is-broken { visibility: hidden; }
+  .post-link { color: var(--accent-ink); word-break: break-all; }
+  .post-admin { display: flex; justify-content: flex-end; gap: 4px; margin-top: 8px; }
+  .post-input { min-height: 180px; padding-top: 12px; line-height: 1.6; resize: vertical; }
+  .draft-photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .draft-photo { position: relative; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden; background: var(--surface); }
+  .draft-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .draft-remove { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; font-size: 0.8rem; }
+  .photo-pick { display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .lightbox { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .96); touch-action: pan-y pinch-zoom; }
+  .lightbox[hidden] { display: none; }
+  .lightbox-img { max-width: 100%; max-height: 100%; object-fit: contain; transition: opacity .2s; }
+  .lightbox-img.is-loading { opacity: .6; }
+  .lightbox-count { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: 0; right: 0; margin: 0; color: #fff; text-align: center; font-weight: 600; pointer-events: none; }
+  .lightbox-btn { position: absolute; width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; font-size: 1.6rem; line-height: 1; }
+  .lightbox-close { top: calc(8px + env(safe-area-inset-top)); right: 8px; font-size: 1.2rem; }
+  .lightbox-prev { left: 8px; top: 50%; transform: translateY(-50%); }
+  .lightbox-next { right: 8px; top: 50%; transform: translateY(-50%); }
+  .lightbox-btn[hidden] { display: none; }
+  body.no-scroll { overflow: hidden; }
+  .grade-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .grade-count { display: flex; flex-direction: column; align-items: center; padding: 12px 8px; border-radius: 16px; background: var(--surface); }
+  .grade-count b { font-size: 1.2rem; }
+  .grade-count span { color: var(--sub); font-size: 0.9rem; }
+  .admin-errors { margin: 0; padding-left: 20px; color: var(--absent); }
+
+  /* 대시보드 (reference/dashboard_reference.html의 색과 모양) */
+  body.dash-page {
+    --dash-fg: #191f28; --dash-muted: #6b7684; --dash-bg: #f2f4f6; --dash-panel: #ffffff; --dash-line: #e5e8eb;
+    --dash-ok: #3182f6; --dash-bad: #f04452; --dash-bar: #3182f6;
+    --dash-grid: #f2f4f6; --dash-axis-line: #d1d6db; --dash-ref: #b0b8c1; --dash-pop: #ffffff;
+    background: var(--dash-bg); color: var(--dash-fg);
+  }
+  @media (prefers-color-scheme: dark) {
+    body.dash-page {
+      --dash-fg: #ecebe6; --dash-muted: #a3a19a; --dash-bg: #1b1b1a; --dash-panel: #232321; --dash-line: #363531;
+      --dash-ok: #64a8ff; --dash-bad: #ff6b76; --dash-bar: #4f95ff;
+      --dash-grid: #2e2d2a; --dash-axis-line: #4a4945; --dash-ref: #7d7b74; --dash-pop: #2a2a28;
+    }
+    body.dash-page .link { color: #64a8ff; }
+  }
+  .app.app-dash { max-width: 1200px; padding-bottom: 110px; }
+  .dash { display: flex; flex-direction: column; gap: 16px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .dash h2 { font-size: 17px; margin: 0; }
+  .dash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .dash-title { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+  .dash-summary { margin: 0; color: var(--dash-muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .dash-hero { display: flex; flex-direction: column; gap: 4px; padding: 8px 4px 4px; }
+  .dash-hero-date { color: var(--dash-muted); font-weight: 500; }
+  .dash-hero-title { margin: 0 0 4px; font-size: 30px; line-height: 1.3; font-weight: 800; letter-spacing: -0.03em; color: var(--dash-fg); }
+  .dash-summary b { color: var(--dash-fg); }
+  .dash-stamp { font-size: 14px; }
+  .dash-btn, .dash-chip, .dash-tab, .dash-select, .dash-period input, .dash-link, .dash-name {
+    font: inherit; color: var(--dash-fg); -webkit-tap-highlight-color: transparent;
+  }
+  .dash-btn { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--dash-panel); cursor: pointer; font-size: 15px; font-weight: 700; }
+  .dash-link { background: none; border: 0; padding: 0; min-height: 44px; color: var(--accent-ink); text-decoration: none; font-weight: 700; cursor: pointer; font-size: 14px; }
+  .dash-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: var(--dash-panel); overflow-x: auto; }
+  .dash-tab { flex: 1 0 auto; min-height: 44px; padding: 0 14px; background: none; border: 0; border-radius: 12px; color: var(--dash-muted); cursor: pointer; white-space: nowrap; font-weight: 500; }
+  .dash-tab[aria-selected=true] { color: var(--accent-ink); background: var(--accent-soft); font-weight: 700; }
+  .dash-period { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: var(--dash-panel); border-radius: 20px; padding: 12px 16px; }
+  .dash-period label { color: var(--dash-muted); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+  .dash-period input { min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--dash-bg); font-size: 15px; }
+  .dash-range { margin-left: auto; color: var(--dash-muted); font-size: 14px; }
+  .dash-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .dash-chip { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--dash-bg); color: var(--dash-muted); cursor: pointer; font-size: 15px; font-weight: 500; }
+  .dash-chip[aria-pressed=true] { background: var(--dash-bar); color: #fff; font-weight: 700; }
+  .dash-page-body { display: flex; flex-direction: column; gap: 16px; }
+  .dash-card { background: var(--dash-panel); border-radius: 24px; padding: 24px; min-width: 0; }
+  .dash h2 { font-weight: 700; }
+  .dash-skeleton { min-height: 200px; display: flex; align-items: center; justify-content: center; }
+  .dash-chart-wait { min-height: 320px; }
+  .dash-fail { text-align: center; }
+  .dash-note { color: var(--dash-muted); font-size: 14px; margin: 4px 0 12px; }
+  .dash-empty { color: var(--dash-muted); font-size: 15px; padding: 8px 0; margin: 0; }
+  .dash-sub { font-size: 16px; margin: 16px 0 8px; }
+  .dash-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+  .dash-select-label, .dash-check { color: var(--dash-muted); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+  .dash-check input { width: 22px; height: 22px; }
+  .dash-select { min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--dash-bg); font-size: 15px; font-weight: 700; max-width: 100%; }
+  .dash-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; flex: 1 1 280px; }
+  .dash-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+  .dash-chart { position: relative; min-height: 320px; }
+  .dash-chart svg { display: block; }
+  .dash-axis { fill: var(--dash-muted); font-size: 13px; }
+  .dash-bar-label { fill: var(--dash-fg); font-size: 13px; font-weight: 600; }
+  .dash-tip { position: absolute; pointer-events: none; background: var(--dash-pop); border: 0; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.08); padding: 6px 10px; font-size: 14px; white-space: nowrap; z-index: 2; }
+  .dash-tip-h { color: var(--dash-muted); }
+  .dash-details { margin-top: 12px; }
+  .dash-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--dash-bar); font-size: 15px; }
+  .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: 16px; }
+  .dash-grid .is-wide { grid-column: 1 / -1; }
+  .dash-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .dash-table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  .dash-table th, .dash-table td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--dash-line) 60%, transparent); text-align: center; white-space: nowrap; }
+  .dash-table th { color: var(--dash-muted); font-weight: 600; font-size: 14px; }
+  .dash-table th:first-child, .dash-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--dash-panel); z-index: 1; }
+  .dash-table th.is-excluded, .dash-table td.is-excluded { opacity: .45; }
+  .dash-table tr.is-excluded td { color: var(--dash-muted); }
+  .dash-table tr.is-teacher td { color: var(--dash-muted); }
+  .dash-table td.dash-cell { padding: 4px 2px; }
+  .dash-table td.dash-cell[data-act] { cursor: pointer; }
+  .dash-table td.dash-cnt { font-weight: 600; }
+  .dash-table tr.is-hot td.dash-streak { color: var(--dash-bad); font-weight: 600; }
+  .dash-name { background: none; border: 0; padding: 0; min-height: 40px; cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; font-size: 15px; }
+  .dash-name.is-hot { color: var(--dash-bad); font-weight: 600; }
+  .dash-tag { margin-left: 6px; padding: 0 6px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; color: var(--dash-muted); }
+  .dash-badge { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 22px; border-radius: 11px; font-size: 13px; position: relative; box-sizing: border-box; }
+  .dash-badge.is-o::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--dash-ok); }
+  .dash-badge.is-x { background: color-mix(in srgb, var(--dash-bad) 10%, var(--dash-panel)); color: color-mix(in srgb, var(--dash-bad) 70%, var(--dash-muted)); }
+  .dash-badge.is-pending { color: var(--dash-muted); }
+  .dash-badge.is-exception { width: auto; min-width: 26px; padding: 0 3px; }
+  .dash-badge.is-exception small, .dash-strip .dash-badge small { font-size: 10px; margin-left: 2px; color: var(--dash-ok); }
+  .dash-admin { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  a.dash-link { display: inline-flex; align-items: center; }
+  .dash-badge.has-reason::after { content: ""; position: absolute; bottom: 2px; right: 4px; width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .7; }
+  .dash-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .dash-strip { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 12px; }
+  .dash-strip .dash-badge { width: auto; padding: 0 6px; font-size: 12px; }
+  .dash-strip .dash-badge.is-o { background: color-mix(in srgb, var(--dash-ok) 9%, var(--dash-panel)); color: var(--dash-muted); }
+  .dash-strip .dash-badge.is-o::before { display: none; }
+  .dash-strip .dash-badge.is-pending, .dash-strip .dash-badge.is-none { border: 1px dashed var(--dash-line); }
+  .dash-strip .dash-badge.is-excluded { opacity: .45; }
+  .dash-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--dash-muted); font-size: 15px; margin: 0 0 8px; }
+  .dash-reasons { display: flex; flex-direction: column; }
+  .dash-reason { display: grid; grid-template-columns: minmax(9rem, auto) 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--dash-line); font-size: 15px; }
+  .dash-when { color: var(--dash-muted); }
+  .dash-missing { color: var(--dash-muted); font-style: italic; }
+</style>
+
+</head>
+<body>
+  <div id="outbox" class="outbox-bar" role="status" aria-live="polite" hidden></div>
+  <main id="app" class="app"></main>
+  <nav id="tabbar" class="tabbar" aria-label="메뉴"></nav>
+  <div id="saved" class="saved" role="status" aria-live="polite" hidden></div>
+  <div id="error" class="error-bar" role="alert" hidden></div>
+  <div id="dialog" class="dialog-backdrop" hidden></div>
+  <script src="config.js"></script>
+  <script>var PAGE = (function () { var p = new URLSearchParams(location.search).get('page'); return ["attendance","board","dashboard","admin"].indexOf(p) >= 0 ? p : 'attendance'; })(); var BASE_URL = './';</script>
+  <script>
+// 화면 공통 함수. 최상위에서는 함수만 정의하고 화면 요소는 건드리지 않는다.
+
+var SERVER_TIMEOUT_MS = 30000;
+var OFFLINE_MESSAGE = '인터넷 연결을 확인해 주세요';
+var SAVED_SHOW_MS = 2000;
+var CHECK_ICON = '<svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function esc(text) {
+  var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(text === null || text === undefined ? '' : text).replace(/[&<>"']/g, function (ch) { return map[ch]; });
+}
+
+function formatShortDate(key) {
+  var parts = key.split('-');
+  return Number(parts[1]) + '월 ' + Number(parts[2]) + '일';
+}
+
+function formatSundayLabel(key) {
+  return formatShortDate(key) + ' (주일)';
+}
+
+// 서버 오류 앞에 붙는 "Error: " 같은 말을 지우고, 연결 끊김은 알기 쉬운 문구로 바꾼다.
+function cleanErrorMessage(message) {
+  var text = String(message || '');
+  if (/NetworkError|HTTP 0|Failed to fetch/i.test(text)) return OFFLINE_MESSAGE;
+  return text.replace(/^(Error|Exception|ScriptError|TypeError):\s*/, '');
+}
+
+function pageUrl(page) {
+  return page === 'attendance' ? BASE_URL : BASE_URL + '?page=' + page;
+}
+
+// google.script.run을 Promise로 감싼다. 30초 안에 답이 없으면 연결 문제로 본다.
+// 동시에 사람이 몰려 서버가 바쁘다고 하면(저장 잠금 대기 초과, 동시 실행 초과) 조금 기다렸다가 저절로 다시 보낸다.
+// 이런 오류는 서버가 아무것도 하지 않은 채 돌려보낸 것이라 다시 보내도 두 번 저장되지 않는다.
+var RETRY_DELAYS_MS = [1500, 3000, 6000];
+var RELOGIN_MESSAGE = '다시 로그인해 주세요';
+
+function isBusyError(message) {
+  return /저장 중이에요|simultaneous|too many times|Too many/i.test(String(message || ''));
+}
+
+// PWA(GitHub Pages)에서는 config.js의 API_URL로 서버 JSON 창구를 부른다. Apps Script 화면에서는 google.script.run.
+function usesFetchApi() {
+  return typeof API_URL === 'string' && !!API_URL && !(window.google && window.google.script && window.google.script.run);
+}
+
+// 서버 JSON 창구의 답 글자 → 결과. 실패면 알기 쉬운 문구의 오류.
+function parseApiReply(text) {
+  var data = null;
+  try { data = JSON.parse(text); } catch (e) { data = null; }
+  if (!data || typeof data !== 'object') {
+    // 동시에 너무 많이 부르면 구글이 JSON 대신 오류 화면을 보낸다 → 다시 보내기 대상
+    if (/simultaneous|too many/i.test(String(text))) throw new Error('Too many simultaneous invocations');
+    throw new Error('서버 답을 읽지 못했어요. 잠시 후 다시 해 주세요.');
+  }
+  if (!data.ok) throw new Error(cleanErrorMessage(data.error));
+  return data.result;
+}
+
+function fetchServerOnce(name, args) {
+  var controller = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = setTimeout(function () { if (controller) controller.abort(); }, SERVER_TIMEOUT_MS);
+  // text/plain으로 보내야 브라우저가 사전 확인(CORS preflight) 없이 바로 보낸다.
+  return fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: name, args: args }),
+    redirect: 'follow',
+    signal: controller ? controller.signal : undefined,
+  }).then(function (res) {
+    return res.text();
+  }, function () {
+    throw new Error(OFFLINE_MESSAGE);
+  }).then(function (text) {
+    clearTimeout(timer);
+    return parseApiReply(text);
+  }, function (err) {
+    clearTimeout(timer);
+    throw err && err.message === OFFLINE_MESSAGE ? err : new Error(OFFLINE_MESSAGE);
+  });
+}
+
+function callServerOnce(name, args) {
+  if (usesFetchApi()) return fetchServerOnce(name, args);
+  return new Promise(function (resolve, reject) {
+    var finished = false;
+    var finish = function (fn, value) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    var timer = setTimeout(function () { finish(reject, new Error(OFFLINE_MESSAGE)); }, SERVER_TIMEOUT_MS);
+    var runner = google.script.run
+      .withSuccessHandler(function (result) { finish(resolve, result); })
+      .withFailureHandler(function (error) {
+        finish(reject, new Error(cleanErrorMessage(error && error.message ? error.message : error)));
+      });
+    runner[name].apply(runner, args);
+  });
+}
+
+function callServer(name) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  var attempt = 0;
+  return new Promise(function (resolve, reject) {
+    var run = function () {
+      callServerOnce(name, args).then(resolve, function (err) {
+        if (isBusyError(err.message) && attempt < RETRY_DELAYS_MS.length) {
+          setTimeout(run, RETRY_DELAYS_MS[attempt++] + Math.floor(Math.random() * 1000));
+          return;
+        }
+        reject(err);
+      });
+    };
+    run();
+  });
+}
+
+var savedTimer = null;
+
+function showSaved(message) {
+  var box = document.getElementById('saved');
+  box.innerHTML = '<div class="saved-card"><div class="saved-check">' + CHECK_ICON + '</div><p>' + esc(message) + '</p></div>';
+  box.hidden = false;
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(function () { box.hidden = true; }, SAVED_SHOW_MS);
+}
+
+function showError(message, onRetry) {
+  var bar = document.getElementById('error');
+  bar.innerHTML = '<p>' + esc(message).replace(/\n/g, '<br>') + '</p>' +
+    (onRetry ? '<button type="button" class="btn" data-act="retry">다시 저장</button>'
+             : '<button type="button" class="btn" data-act="close">닫기</button>');
+  bar.hidden = false;
+  bar.querySelector('button').onclick = function () {
+    hideError();
+    if (onRetry) onRetry();
+  };
+}
+
+function hideError() {
+  document.getElementById('error').hidden = true;
+}
+
+// 화면 안 확인 대화상자. 누른 버튼에 따라 true / false로 끝난다.
+function confirmDialog(message, okLabel, cancelLabel) {
+  var box = document.getElementById('dialog');
+  box.innerHTML = '<div class="dialog" role="dialog" aria-modal="true"><p>' + esc(message) + '</p>' +
+    '<div class="dialog-actions">' +
+    '<button type="button" class="btn" data-act="cancel">' + esc(cancelLabel) + '</button>' +
+    '<button type="button" class="btn btn-primary" data-act="ok">' + esc(okLabel) + '</button>' +
+    '</div></div>';
+  box.hidden = false;
+  return new Promise(function (resolve) {
+    box.onclick = function (event) {
+      var act = event.target.getAttribute('data-act');
+      if (!act) return;
+      box.hidden = true;
+      box.onclick = null;
+      resolve(act === 'ok');
+    };
+  });
+}
+
+// 비밀번호 칸이 있는 화면 안 대화상자. 확인이면 입력값, 취소면 null로 끝난다.
+function promptDialog(message, okLabel, cancelLabel) {
+  var box = document.getElementById('dialog');
+  box.onclick = null;
+  box.innerHTML = '<form class="dialog" role="dialog" aria-modal="true"><p>' + esc(message) + '</p>' +
+    '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="' + esc(message) + '">' +
+    '<div class="dialog-actions">' +
+    '<button type="button" class="btn" data-act="cancel">' + esc(cancelLabel) + '</button>' +
+    '<button type="submit" class="btn btn-primary">' + esc(okLabel) + '</button>' +
+    '</div></form>';
+  box.hidden = false;
+  var input = box.querySelector('input');
+  input.focus();
+  return new Promise(function (resolve) {
+    var done = function (value) {
+      box.hidden = true;
+      resolve(value);
+    };
+    box.querySelector('form').onsubmit = function (event) {
+      event.preventDefault();
+      done(input.value);
+    };
+    box.querySelector('[data-act="cancel"]').onclick = function () { done(null); };
+  });
+}
+
+// 외부 스크립트(그래프 라이브러리)를 필요할 때 불러온다.
+function loadScript(url) {
+  return new Promise(function (resolve, reject) {
+    var tag = document.createElement('script');
+    tag.src = url;
+    tag.onload = function () { resolve(); };
+    tag.onerror = function () { reject(new Error('불러오지 못했어요')); };
+    document.head.appendChild(tag);
+  });
+}
+
+// localStorage는 막혀 있을 수 있어 항상 감싸서 쓴다.
+var store = {
+  get: function (key) {
+    try { return window.localStorage.getItem(key); } catch (e) { return null; }
+  },
+  set: function (key, value) {
+    try { window.localStorage.setItem(key, value); } catch (e) { /* 저장 못 해도 화면은 그대로 쓴다 */ }
+  },
+  remove: function (key) {
+    try { window.localStorage.removeItem(key); } catch (e) { /* 없어도 그만 */ }
+  },
+};
+
+// 창을 닫으면 지워지는 저장소 (관리자 열쇠용).
+var sessionStore = {
+  get: function (key) {
+    try { return window.sessionStorage.getItem(key); } catch (e) { return null; }
+  },
+  set: function (key, value) {
+    try { window.sessionStorage.setItem(key, value); } catch (e) { /* 이번 화면에서만 쓴다 */ }
+  },
+  remove: function (key) {
+    try { window.sessionStorage.removeItem(key); } catch (e) { /* 없어도 그만 */ }
+  },
+};
+
+var ADMIN_TOKEN_KEY = 'admin.token';
+var ADMIN_ROLE_KEY = 'admin.role';
+
+// 로그인 열쇠와 역할(member 첫 화면 / viewer 열람 / admin 관리자).
+// 휴대폰(브라우저)에 저장해 두어 다음에 열 때 다시 묻지 않는다. 저장소가 막혀 있어도 이 화면을 연 동안은 기억한다.
+var ROLE_LEVEL = { member: 1, viewer: 2, admin: 3 };
+var adminKey = (function () {
+  var memory = null;
+  var memoryRole = null;
+  return {
+    get: function () { return memory || store.get(ADMIN_TOKEN_KEY); },
+    role: function () {
+      if (!this.get()) return null;
+      return memoryRole || store.get(ADMIN_ROLE_KEY) || 'admin';
+    },
+    set: function (token, role) {
+      memory = token;
+      memoryRole = role || 'admin';
+      store.set(ADMIN_TOKEN_KEY, token);
+      store.set(ADMIN_ROLE_KEY, memoryRole);
+    },
+    clear: function () {
+      memory = null;
+      memoryRole = null;
+      store.remove(ADMIN_TOKEN_KEY);
+      store.remove(ADMIN_ROLE_KEY);
+    },
+  };
+})();
+
+// 지금 열쇠가 그 역할 이상인가
+function hasRole(role) {
+  var have = adminKey.role();
+  return !!have && (ROLE_LEVEL[have] || 0) >= ROLE_LEVEL[role];
+}
+
+// 첫 화면: 비밀번호 하나(첫 화면·열람용·관리자 중 아무것이나). 맞으면 이 휴대폰에 기억하고 원래 화면으로 간다.
+function renderGate(message) {
+  var bar = document.getElementById('tabbar');
+  if (bar) bar.innerHTML = '';
+  document.body.classList.remove('dash-page');
+  var root = document.getElementById('app');
+  root.className = 'app';
+  root.innerHTML = '<div class="gate"><h1>중등부 출석부</h1>' +
+    '<form class="admin-login" data-form="gate">' +
+    '<p class="lead">비밀번호를 넣어 주세요</p>' +
+    (message ? '<p class="notice">' + esc(message) + '</p>' : '') +
+    '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="비밀번호">' +
+    '<button type="submit" class="btn btn-primary btn-block admin-gap">들어가기</button>' +
+    '<p class="admin-sub admin-gap">한 번 넣으면 이 휴대폰에 기억해서 다음부터는 묻지 않아요.</p></form></div>';
+  var form = root.querySelector('form');
+  var input = root.querySelector('input');
+  form.onsubmit = function (event) {
+    event.preventDefault();
+    var password = input.value;
+    if (!password) { input.focus(); return; }
+    hideError();
+    callServer('adminLogin', password).then(function (result) {
+      adminKey.set(result.token, result.role);
+      startApp();
+    }, function (err) { renderGate(err.message); });
+  };
+  if (input) input.focus();
+}
+
+// 열쇠가 더는 맞지 않으면(비밀번호를 바꾼 경우 등) 지우고 첫 화면으로. 그런 오류였으면 true.
+function handleRelogin(err) {
+  if (!err || err.message !== RELOGIN_MESSAGE) return false;
+  adminKey.clear();
+  renderGate('비밀번호가 바뀌었어요. 다시 넣어 주세요.');
+  return true;
+}
+
+// 화면 아래 탭 바: 출석 체크 / 게시판 / 출석 현황 / 관리. 지금 화면에 aria-current를 단다.
+var TAB_ICONS = {
+  attendance: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm2.3 8.4l-1.4 1.4 3.6 3.6 6.6-6.6-1.4-1.4-5.2 5.2z"/></svg>',
+  board: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 4v2h10V7H7zm0 4v2h10v-2H7zm0 4v2h6v-2H7z"/></svg>',
+  dashboard: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="11" width="4" height="9" rx="1.5"/><rect x="10" y="4" width="4" height="16" rx="1.5"/><rect x="16" y="8" width="4" height="12" rx="1.5"/></svg>',
+  admin: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0 1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/></svg>',
+};
+var TABS = [
+  { page: 'attendance', label: '출석 체크' },
+  { page: 'board', label: '게시판' },
+  { page: 'dashboard', label: '출석 현황' },
+  { page: 'admin', label: '관리' },
+];
+
+function tabBarHtml(current) {
+  return TABS.map(function (t) {
+    return '<a class="tab" href="' + esc(pageUrl(t.page)) + '"' + (t.page === current ? ' aria-current="page"' : '') + '>' +
+      TAB_ICONS[t.page] + '<span>' + esc(t.label) + '</span></a>';
+  }).join('');
+}
+
+// ── 보내지 못한 출석 (오프라인 보관함) ─────────────────
+// 인터넷이 안 되거나 서버가 바빠 저장하지 못한 출석을 휴대폰에 보관했다가, 연결되면 저절로 다시 보낸다.
+// 보관하는 것은 반 출석부 저장(saveClassSheet)과 전체 반 출석 체크(saveBulkAttendance)뿐이다.
+// 둘 다 같은 내용을 두 번 보내도 결과가 같아서 다시 보내도 안전하다. 열쇠는 보낼 때의 것을 붙인다.
+// item = { key, fn, args(열쇠 뺀 나머지), label, at }
+
+var OUTBOX_KEY = 'outbox.v1';
+var OUTBOX_RETRY_MS = 60000;
+
+// 같은 반·같은 주일은 마지막 것만 남긴다. 전체 반 출석 체크는 같은 주일끼리 체크한 사람을 합친다.
+function outboxPut(list, item) {
+  var old = list.find(function (x) { return x.key === item.key; });
+  var next = item;
+  if (old && item.fn === 'saveBulkAttendance') {
+    var ids = old.args[1].slice();
+    item.args[1].forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    next = Object.assign({}, item, { args: [item.args[0], ids] });
+  }
+  return list.filter(function (x) { return x.key !== item.key; }).concat([next]);
+}
+
+// 이 오류면 보관했다가 다시 보낸다 (인터넷 끊김·시간 초과·서버 바쁨)
+function shouldQueue(err) {
+  var message = err && err.message;
+  return message === OFFLINE_MESSAGE || isBusyError(message) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+}
+
+var Outbox = (function () {
+  var sending = false;
+  var timer = null;
+
+  function list() {
+    try { return JSON.parse(store.get(OUTBOX_KEY) || '[]') || []; } catch (e) { return []; }
+  }
+  function save(items) {
+    store.set(OUTBOX_KEY, JSON.stringify(items));
+    render();
+  }
+  function find(key) {
+    return list().find(function (x) { return x.key === key; }) || null;
+  }
+  function add(item) {
+    save(outboxPut(list(), Object.assign({ at: Date.now() }, item)));
+    schedule();
+  }
+  function remove(key) {
+    save(list().filter(function (x) { return x.key !== key; }));
+  }
+
+  function render() {
+    var bar = document.getElementById('outbox');
+    if (!bar) return;
+    var n = list().length;
+    bar.hidden = n === 0;
+    if (!n) { bar.innerHTML = ''; return; }
+    bar.innerHTML = '<span>보내지 못한 출석 <b>' + n + '건</b> · 연결되면 저절로 보내요</span>' +
+      '<button type="button" class="btn btn-text" data-outbox="send"' + (sending ? ' disabled' : '') + '>' + (sending ? '보내는 중…' : '지금 보내기') + '</button>';
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (list().length) timer = setTimeout(flush, OUTBOX_RETRY_MS);
+  }
+
+  // 오래된 것부터 하나씩 보낸다. 인터넷 문제면 멈추고 다음에 다시. 다른 오류면 그 건은 빼고 알린다.
+  function flush() {
+    if (sending || !list().length || !adminKey.get()) { schedule(); return Promise.resolve(); }
+    sending = true;
+    render();
+    var sent = 0;
+    var next = function () {
+      var item = list()[0];
+      if (!item) return Promise.resolve();
+      return callServerOnce(item.fn, [adminKey.get()].concat(item.args)).then(function () {
+        remove(item.key);
+        sent += 1;
+        return next();
+      }, function (err) {
+        if (shouldQueue(err)) return;
+        if (err.message === RELOGIN_MESSAGE) return;
+        remove(item.key);
+        showError(item.label + ' 저장을 못 했어요: ' + err.message);
+        return next();
+      });
+    };
+    return next().then(function () {
+      sending = false;
+      render();
+      if (sent) showSaved('보관해 둔 출석 ' + sent + '건을 보냈어요');
+      schedule();
+    });
+  }
+
+  function start() {
+    render();
+    var bar = document.getElementById('outbox');
+    if (bar) bar.onclick = function (event) {
+      if (event.target.getAttribute('data-outbox') === 'send') flush();
+    };
+    window.addEventListener('online', function () { flush(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) flush(); });
+    flush();
+  }
+
+  return { add: add, find: find, list: list, flush: flush, start: start };
+})();
+
+function startApp() {
+  if (!adminKey.get()) { renderGate(''); return; }
+  if (!startApp.outboxStarted) { startApp.outboxStarted = true; Outbox.start(); }
+  var bar = document.getElementById('tabbar');
+  if (bar) bar.innerHTML = tabBarHtml(PAGE);
+  if (PAGE === 'attendance') {
+    AttendanceView.start();
+    return;
+  }
+  if (PAGE === 'board') {
+    BoardView.start();
+    return;
+  }
+  if (PAGE === 'dashboard') {
+    DashboardView.start();
+    return;
+  }
+  if (PAGE === 'admin') {
+    AdminView.start();
+    return;
+  }
+  document.getElementById('app').innerHTML =
+    '<h1>중등부 출석부</h1><p class="empty">준비 중이에요</p>' +
+    '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+}
+</script>
+
+  <script>
+// 출석 입력 화면: 반 선택 → 출석 체크 → 저장 (설계 문서 6.2)
+// 위쪽은 화면 상태를 다루는 순수 함수(테스트 대상), 아래 AttendanceView가 화면을 그리고 버튼을 받는다.
+
+var LAST_CLASS_KEY = 'attendance.lastClass';
+var GRADE_GROUPS = ['1학년', '2학년', '3학년'];
+var EXCEPTION_MAX = 2;
+var REFRESH_AFTER_MS = 3 * 60 * 60 * 1000;
+
+// 휴대폰은 지난주에 열어 둔 탭을 새로고침 없이 다시 보여 준다. 오래 가려져 있다 돌아오면 날짜부터 새로 받는다.
+function shouldRefresh(hiddenAt, now, dirty) {
+  return !dirty && hiddenAt !== null && now - hiddenAt >= REFRESH_AFTER_MS;
+}
+
+function groupClasses(classes) {
+  var groups = GRADE_GROUPS.map(function (g) { return { title: g, items: [] }; });
+  var others = { title: '그 외', items: [] };
+  classes.forEach(function (c) {
+    var at = GRADE_GROUPS.indexOf(c.학년);
+    (at >= 0 ? groups[at] : others).items.push(c);
+  });
+  return groups.concat([others]).filter(function (g) { return g.items.length > 0; });
+}
+
+// 휴대폰에 기억해 둔 반이 지금 목록에 있을 때만 그 반으로 바로 연다.
+// 휴대폰 시계로 본 이번 주일(주일이면 오늘, 아니면 지난 주일). 서버 답을 기다리지 않고 반 명단을 미리 부르는 데 쓴다.
+function localSunday(now) {
+  var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+function pickStartClass(saved, classes) {
+  if (!saved) return null;
+  return classes.some(function (c) { return c.반 === saved; }) ? saved : null;
+}
+
+// 눌린 버튼을 다시 누르면 미입력으로 돌아간다. 출석이면 사유를 지운다. 예외인정은 어느 버튼이든 눌러서 푼다.
+function toggleStatus(member, status) {
+  var next = Object.assign({}, member, { 예외: false });
+  if (member.예외 && status === '결석') {
+    next.상태 = '결석';
+  } else if (member.상태 === status) {
+    next.상태 = '';
+    next.사유 = '';
+  } else {
+    next.상태 = status;
+    if (status === '출석') next.사유 = '';
+  }
+  return next;
+}
+
+// 예외인정한 줄은 상태가 결석이어도 출석으로 센다.
+function countStatuses(members) {
+  var counts = { 출석: 0, 결석: 0, 미입력: 0 };
+  members.forEach(function (m) { counts[m.예외 ? '출석' : (m.상태 || '미입력')] += 1; });
+  return counts;
+}
+
+// 진행 막대: 출석(예외 포함) / 반 전체
+function progressText(counts) {
+  var total = counts.출석 + counts.결석 + counts.미입력;
+  return { present: counts.출석, total: total, pct: total ? Math.round(counts.출석 / total * 100) : 0 };
+}
+
+function memberTag(m) {
+  if (m.구분 === '담임교사') return '담임';
+  if (m.예외) return '예외';
+  return m.장기결석 ? '장기결석' : '';
+}
+
+// 담임이 결석 하나를 예외인정(출석으로 셈)할 수 있는 때: 결석이고 사유가 있고 올해 2번을 다 쓰지 않았을 때. 이미 예외면 취소할 수 있다.
+function canException(m) {
+  if (m.예외) return true;
+  return m.상태 === '결석' && trimReason_(m) !== '' && (m.예외횟수 || 0) < EXCEPTION_MAX;
+}
+
+function toggleException(m) {
+  if (m.예외) return Object.assign({}, m, { 상태: '결석', 예외: false });
+  return canException(m) ? Object.assign({}, m, { 예외: true }) : m;
+}
+
+function exceptionLabel(m) {
+  return m.예외 ? '예외 취소' : '예외인정 (' + (m.예외횟수 || 0) + '/' + EXCEPTION_MAX + ' 사용)';
+}
+
+function pendingCount(members) {
+  return members.filter(function (m) { return m.상태 === '' && !m.장기결석; }).length;
+}
+
+function trimReason_(m) {
+  return String(m.사유 || '').trim();
+}
+
+function isDirty(members, snapshot) {
+  if (members.length !== snapshot.length) return true;
+  var before = {};
+  snapshot.forEach(function (m) { before[m.학생ID] = m; });
+  return members.some(function (m) {
+    var old = before[m.학생ID];
+    return !old || old.상태 !== m.상태 || trimReason_(old) !== trimReason_(m) || !!old.예외 !== !!m.예외;
+  });
+}
+
+function toEntries(members) {
+  return members.map(function (m) { return { 학생ID: m.학생ID, 상태: m.상태, 사유: trimReason_(m), 예외: !!m.예외 }; });
+}
+
+function savedMessage(classKey, dateKey, saved) {
+  return '저장됐어요 · ' + classKey + ' · ' + formatShortDate(dateKey) + ' · ' + saved + '명';
+}
+
+function pendingMessage(n) {
+  return n + '명이 아직 미입력이에요. 결석으로 저장할까요?';
+}
+
+function newFriendConfirm(name, classKey, dateKey) {
+  return name + ' 학생을 ' + classKey + ' 명단에 넣을까요? (' + formatShortDate(dateKey) + ' 주일부터)';
+}
+
+// 새로 받은 명단에 화면에서 눌러 둔 상태·사유를 학생ID로 덮어쓴다. 새 사람은 미입력 그대로 둔다.
+function mergeMembers(fresh, current) {
+  var byId = {};
+  current.forEach(function (m) { byId[m.학생ID] = m; });
+  return fresh.map(function (m) {
+    var old = byId[m.학생ID];
+    return old ? Object.assign({}, m, { 상태: old.상태, 사유: old.사유, 예외: old.예외 }) : m;
+  });
+}
+
+// ── 휴대폰에 저장해 두는 명단 (먼저 보여 주고 뒤에서 새로 받기) ──
+var INFO_CACHE_KEY = 'cache.appInfo.v1';
+var SHEET_CACHE_KEY = 'cache.sheets.v1';
+var SHEET_CACHE_MAX = 8;
+
+function readJson(key) {
+  try { return JSON.parse(store.get(key) || 'null'); } catch (e) { return null; }
+}
+
+function sheetKey(classKey, dateKey) {
+  return classKey + '|' + dateKey;
+}
+
+// 반 명단 저장소 { order: [최근 것이 뒤], items: { key: sheet } }에 하나를 넣는다. 8개까지.
+function cachePutSheet(cache, key, sheet) {
+  var base = cache && cache.items ? cache : { order: [], items: {} };
+  var order = base.order.filter(function (k) { return k !== key; }).concat([key]);
+  var items = Object.assign({}, base.items);
+  items[key] = sheet;
+  while (order.length > SHEET_CACHE_MAX) delete items[order.shift()];
+  return { order: order, items: items };
+}
+
+// 보관함에 있는(아직 못 보낸) 출석을 명단에 덮어쓴다.
+function applyEntries(members, entries) {
+  var byId = {};
+  (entries || []).forEach(function (e) { byId[e.학생ID] = e; });
+  return members.map(function (m) {
+    var e = byId[m.학생ID];
+    return e ? Object.assign({}, m, { 상태: e.상태, 사유: e.사유 || '', 예외: !!e.예외 }) : m;
+  });
+}
+
+// 새로 받은 명단에, 저장해 둔 명단을 보여 준 사이 화면에서 손댄 사람(snapshot과 달라진 사람)만 화면 값을 남긴다.
+function mergeFresh(fresh, current, snapshot) {
+  var before = {};
+  var now = {};
+  snapshot.forEach(function (m) { before[m.학생ID] = m; });
+  current.forEach(function (m) { now[m.학생ID] = m; });
+  return fresh.map(function (m) {
+    var c = now[m.학생ID];
+    var b = before[m.학생ID];
+    var touched = !!c && (!b || c.상태 !== b.상태 || trimReason_(c) !== trimReason_(b) || !!c.예외 !== !!b.예외);
+    return touched ? Object.assign({}, m, { 상태: c.상태, 사유: c.사유, 예외: c.예외 }) : m;
+  });
+}
+
+// 입력한 이름의 앞뒤 공백을 지우고 안쪽 공백은 하나로 줄인다 (서버 cleanName_과 같은 규칙).
+function cleanTypedName(text) {
+  return String(text || '').replace(/\s+/g, ' ').trim();
+}
+
+// 새 친구 추가 대화상자. 이름(학년 없는 반이면 학년도)을 받아 { name, grade }로, 취소면 null로 끝난다.
+function friendDialog(classInfo) {
+  var needGrade = !classInfo || classInfo.학년 === '';
+  var box = document.getElementById('dialog');
+  box.onclick = null;
+  var gradeSelect = needGrade
+    ? '<select class="dialog-input" data-field="grade" aria-label="학년"><option value="">학년 고르기</option>' +
+      GRADE_GROUPS.map(function (g) { return '<option value="' + esc(g) + '">' + esc(g) + '</option>'; }).join('') + '</select>'
+    : '';
+  box.innerHTML = '<form class="dialog" role="dialog" aria-modal="true"><p>새 친구 이름을 적어 주세요</p>' +
+    '<input class="dialog-input" type="text" maxlength="20" data-field="name" autocomplete="off" aria-label="새 친구 이름">' +
+    gradeSelect +
+    '<div class="dialog-actions">' +
+    '<button type="button" class="btn" data-act="cancel">취소</button>' +
+    '<button type="submit" class="btn btn-primary">다음</button>' +
+    '</div></form>';
+  box.hidden = false;
+  var nameInput = box.querySelector('[data-field="name"]');
+  var gradeInput = box.querySelector('[data-field="grade"]');
+  nameInput.focus();
+  return new Promise(function (resolve) {
+    var done = function (value) {
+      box.hidden = true;
+      resolve(value);
+    };
+    box.querySelector('form').onsubmit = function (event) {
+      event.preventDefault();
+      var name = cleanTypedName(nameInput.value);
+      if (!name) { nameInput.focus(); return; }
+      if (gradeInput && !gradeInput.value) { gradeInput.focus(); return; }
+      done({ name: name, grade: gradeInput ? gradeInput.value : '' });
+    };
+    box.querySelector('[data-act="cancel"]').onclick = function () { done(null); };
+  });
+}
+
+function excludedMessage(reason) {
+  return '이 주는 집계 제외 주예요 (' + reason + '). 입력은 할 수 있어요.';
+}
+
+// ── 행정팀 전체 반 출석 체크 ──
+// 미입력인 사람에게 출석만 더한다. 반 출석부가 우선이라 담임이 저장한 출석·결석 칸은 잠근다.
+
+function bulkLocked(m) {
+  return m.상태 === '출석' || m.상태 === '결석';
+}
+
+function bulkFilter(classes, query) {
+  var q = cleanTypedName(query);
+  if (!q) return classes;
+  return classes.map(function (c) {
+    return Object.assign({}, c, {
+      members: c.members.filter(function (m) { return m.이름.indexOf(q) >= 0 || m.표시이름.indexOf(q) >= 0; }),
+    });
+  }).filter(function (c) { return c.members.length > 0; });
+}
+
+// 저장할 사람: 체크했고 아직 기록이 없는(미입력) 사람.
+function bulkSummary(classes, checked) {
+  var out = { ids: [] };
+  classes.forEach(function (c) {
+    c.members.forEach(function (m) {
+      if (!checked[m.학생ID] || bulkLocked(m) || out.ids.indexOf(m.학생ID) >= 0) return;
+      out.ids.push(m.학생ID);
+    });
+  });
+  return out;
+}
+
+// 태블릿 표: 학년마다 한 줄(반을 옆으로), 마지막 줄은 학년 없는 반(행정팀 먼저, 그다음 성경고사반·새친구반 등).
+var BULK_WIDE_PX = 700;
+
+function bulkGrid(classes) {
+  var rows = GRADE_GROUPS.map(function (g) {
+    return { title: g, classes: classes.filter(function (c) { return c.학년 === g; }) };
+  });
+  var others = classes.filter(function (c) { return GRADE_GROUPS.indexOf(c.학년) < 0; });
+  others = others.filter(function (c) { return c.구분 === '행정교사'; })
+    .concat(others.filter(function (c) { return c.구분 !== '행정교사'; }));
+  rows.push({ title: '그 외', classes: others });
+  return { rows: rows.filter(function (r) { return r.classes.length > 0; }) };
+}
+
+function bulkConfirmMessage(n) {
+  return n + '명을 출석으로 저장할까요?';
+}
+
+var AttendanceView = (function () {
+  var info = null;
+  // 전체 반 출석 체크 화면 상태. null이면 반 화면.
+  var bulk = null;
+  var sheet = null;
+  var classKey = null;
+  var date = null;
+  var members = [];
+  var snapshot = [];
+  var saving = false;
+  var loadToken = 0;
+  var bound = false;
+
+  function app() { return document.getElementById('app'); }
+
+  function dirty() {
+    if (bulk) return !!bulk.data && bulkSummary(bulk.data.classes, bulk.checked).ids.length > 0;
+    return isDirty(members, snapshot);
+  }
+
+  function renderLoading() {
+    app().innerHTML = '<p class="loading">불러오는 중…</p>';
+  }
+
+  function renderMessage(message, retry) {
+    app().innerHTML = '<h1>중등부 출석부</h1><p class="empty">' + esc(message) + '</p>' +
+      (retry ? '<p class="link-row"><button type="button" class="btn btn-primary" data-act="retry">다시 시도</button></p>' : '');
+    retryAction = retry || null;
+  }
+  var retryAction = null;
+
+  function renderClassPicker() {
+    members = [];
+    snapshot = [];
+    sheet = null;
+    bulk = null;
+    app().className = 'app';
+    var html = '<h1>중등부 출석부</h1><p class="lead">내 반을 눌러 주세요</p>';
+    groupClasses(info.classes).forEach(function (group) {
+      html += '<h2 class="group-title">' + esc(group.title) + '</h2><div class="class-grid">';
+      group.items.forEach(function (c) {
+        html += '<button type="button" class="btn class-btn" data-class="' + esc(c.반) + '">' +
+          '<span class="class-name">' + esc(c.반이름) + '</span>' +
+          '<span class="class-teacher">' + esc(c.담당교사) + '</span></button>';
+      });
+      html += '</div>';
+    });
+    html += '<button type="button" class="btn btn-block bulk-open" data-act="bulk-open">전체 반 출석 체크 (행정팀)</button>';
+    app().innerHTML = html;
+    window.scrollTo(0, 0);
+  }
+
+  // ── 전체 반 출석 체크 (행정팀, 열람용·관리자 비밀번호) ──
+
+  function openBulk(dateKey) {
+    hideError();
+    bulk = { date: dateKey, data: null, checked: {}, query: '', open: {}, saving: false };
+    if (!hasRole('viewer')) { renderBulkLogin(''); return; }
+    loadBulk();
+  }
+
+  function renderBulkLogin(message) {
+    app().innerHTML = '<h1>전체 반 출석 체크</h1>' +
+      '<form class="admin-login" data-form="bulk-login">' +
+      '<p class="lead">행정팀 비밀번호(열람용 또는 관리자)를 넣어 주세요</p>' +
+      (message ? '<p class="notice">' + esc(message) + '</p>' : '') +
+      '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="비밀번호">' +
+      '<button type="submit" class="btn btn-primary btn-block admin-gap">확인</button></form>' +
+      '<p class="link-row"><button type="button" class="btn" data-act="bulk-back">반 선택으로</button></p>';
+    var input = app().querySelector('input');
+    if (input) input.focus();
+  }
+
+  function bulkFail(err, retry) {
+    if (err.message === RELOGIN_MESSAGE) {
+      adminKey.clear();
+      renderGate('비밀번호가 바뀌었어요. 다시 넣어 주세요.');
+      return;
+    }
+    if (retry) renderMessage(err.message, retry);
+    else showError(err.message);
+  }
+
+  function loadBulk() {
+    var token = ++loadToken;
+    var sent = bulk.date;
+    renderLoading();
+    callServer('getAllClassesSheet', adminKey.get(), sent).then(function (data) {
+      if (token !== loadToken || !bulk) return;
+      bulk.data = data;
+      bulk.checked = {};
+      renderBulk();
+    }, function (err) {
+      if (token !== loadToken || !bulk) return;
+      bulkFail(err, loadBulk);
+    });
+  }
+
+  function bulkMemberHtml(m) {
+    var saved = m.상태 === '출석';
+    var locked = bulkLocked(m);
+    var on = saved || (!locked && !!bulk.checked[m.학생ID]);
+    var tag = m.구분 === '담임교사' ? '담임' : (m.장기결석 ? '장기결석' : '');
+    return '<li class="student' + (on ? ' is-present' : '') + '" data-id="' + esc(m.학생ID) + '">' +
+      '<div class="student-row"><div class="student-name">' + esc(m.표시이름) +
+      (tag ? '<span class="student-tag' + (tag === '담임' ? ' tag-teacher' : '') + '">' + (tag === '담임' ? tag : '(' + tag + ')') + '</span>' : '') +
+      (m.상태 === '결석' ? '<span class="student-tag">담임이 결석으로 저장</span>' : '') + '</div>' +
+      '<button type="button" class="btn toggle present' + (on ? ' on' : '') + '" data-act="bulk-toggle" aria-pressed="' + on + '"' +
+      (locked ? ' disabled' : '') + '>출석</button></div></li>';
+  }
+
+  function bulkWide() {
+    return window.innerWidth >= BULK_WIDE_PX;
+  }
+
+  function bulkCellHtml(m) {
+    var saved = m.상태 === '출석';
+    var locked = bulkLocked(m);
+    var on = saved || (!locked && !!bulk.checked[m.학생ID]);
+    var mark = m.상태 === '결석' ? '결석(담임)' : (m.구분 === '담임교사' ? '담임' : (m.장기결석 ? '장기결석' : ''));
+    return '<button type="button" class="bulk-cell' + (on ? ' cell-on' : '') + (saved ? ' cell-saved' : '') +
+      (m.구분 === '담임교사' ? ' cell-teacher' : '') + (m.상태 === '결석' ? ' cell-absent' : '') + '" data-act="bulk-toggle" data-id="' + esc(m.학생ID) +
+      '" aria-pressed="' + on + '"' + (locked ? ' disabled' : '') + '>' + esc(m.표시이름) +
+      (mark ? '<small>' + esc(mark) + '</small>' : '') + '</button>';
+  }
+
+  // 태블릿: 학년마다 반을 옆으로 나란히, 각 칸 맨 위는 담임, 그 아래 학생. 누르면 출석.
+  function bulkGridHtml(shown) {
+    return bulkGrid(shown).rows.map(function (row) {
+      return '<h2 class="group-title">' + esc(row.title) + '</h2>' +
+        '<div class="bulk-grid" style="grid-template-columns: repeat(' + row.classes.length + ', minmax(0, 1fr))">' +
+        row.classes.map(function (c) {
+          var present = c.members.filter(function (m) { return m.상태 === '출석' || bulk.checked[m.학생ID]; }).length;
+          return '<div class="bulk-col"><div class="bulk-col-head">' + esc(row.title === '그 외' ? c.반 : c.반이름) +
+            '<span class="bulk-count">' + present + '/' + c.members.length + '</span></div>' +
+            c.members.map(bulkCellHtml).join('') + '</div>';
+        }).join('') + '</div>';
+    }).join('');
+  }
+
+  // 목록만 다시 그린다 (검색 칸 입력 중 커서가 튀지 않게).
+  function renderBulkList() {
+    var box = app().querySelector('#bulk-list');
+    if (!box) return;
+    var searching = cleanTypedName(bulk.query) !== '';
+    var shown = bulkFilter(bulk.data.classes, bulk.query);
+    if (bulkWide()) {
+      box.innerHTML = shown.length ? bulkGridHtml(shown) : '<p class="empty">찾는 이름이 없어요.</p>';
+      bulkCounts();
+      return;
+    }
+    box.innerHTML = shown.length ? shown.map(function (c) {
+      var open = searching || bulk.open[c.반];
+      var present = c.members.filter(function (m) { return m.상태 === '출석' || bulk.checked[m.학생ID]; }).length;
+      return '<section class="bulk-class">' +
+        '<button type="button" class="btn btn-block bulk-head" data-act="bulk-class" data-key="' + esc(c.반) + '" aria-expanded="' + !!open + '">' +
+        esc(c.반) + (c.담당교사 ? ' · ' + esc(c.담당교사) : '') + ' <span class="bulk-count">출석 ' + present + '/' + c.members.length + '</span></button>' +
+        (open ? '<ul class="student-list">' + c.members.map(bulkMemberHtml).join('') + '</ul>' : '') + '</section>';
+    }).join('') : '<p class="empty">찾는 이름이 없어요.</p>';
+    bulkCounts();
+  }
+
+  function bulkCounts() {
+    var count = app().querySelector('#bulk-picked');
+    if (count) count.textContent = '새로 체크 ' + bulkSummary(bulk.data.classes, bulk.checked).ids.length + '명';
+    var btn = app().querySelector('[data-act="bulk-save"]');
+    if (btn) btn.disabled = bulk.saving || bulkSummary(bulk.data.classes, bulk.checked).ids.length === 0;
+  }
+
+  function renderBulk() {
+    app().className = 'app app-bulk';
+    var options = info.sundays.slice().reverse().map(function (d) {
+      return '<option value="' + d + '"' + (d === bulk.date ? ' selected' : '') + '>' + formatSundayLabel(d) + '</option>';
+    }).join('');
+    app().innerHTML =
+      '<div class="sheet-head"><h1 class="sheet-title">전체 반 출석 체크</h1>' +
+      '<button type="button" class="btn btn-text" data-act="bulk-back">반 선택으로</button></div>' +
+      '<p class="lead">온 사람의 출석만 눌러 주세요. 담임 선생님이 이미 저장한 칸은 바꿀 수 없어요.</p>' +
+      '<select class="date-select bulk-date" data-act="bulk-date" aria-label="날짜">' + options + '</select>' +
+      (bulk.data.excluded ? '<p class="notice">' + esc(excludedMessage(bulk.data.excluded)) + '</p>' : '') +
+      '<input class="reason bulk-search" type="search" placeholder="이름 찾기" data-act="bulk-search" value="' + esc(bulk.query) + '" aria-label="이름 찾기">' +
+      '<p class="counts"><span id="bulk-picked" class="count-present"></span></p>' +
+      '<div id="bulk-list"></div>' +
+      '<div class="savebar"><div class="savebar-inner">' +
+      '<button type="button" class="btn btn-primary btn-block btn-save" data-act="bulk-save">' + (bulk.saving ? '저장 중…' : '저장하기') + '</button>' +
+      '</div></div>';
+    renderBulkList();
+  }
+
+  function saveBulk() {
+    if (!bulk || bulk.saving) return;
+    var sum = bulkSummary(bulk.data.classes, bulk.checked);
+    if (!sum.ids.length) return;
+    confirmDialog(bulkConfirmMessage(sum.ids.length), '저장', '돌아가기').then(function (ok) {
+      if (!ok || !bulk) return;
+      hideError();
+      var sentDate = bulk.date;
+      var queue = function () {
+        Outbox.add({ key: 'bulk|' + sentDate, fn: 'saveBulkAttendance', args: [sentDate, sum.ids], label: '전체 반 ' + formatShortDate(sentDate) });
+        if (!bulk) return;
+        bulk.data.classes.forEach(function (c) {
+          c.members.forEach(function (m) { if (sum.ids.indexOf(m.학생ID) >= 0 && !m.상태) m.상태 = '출석'; });
+        });
+        bulk.checked = {};
+        renderBulkList();
+        showSaved('인터넷이 안 돼서 휴대폰에 보관했어요. 연결되면 저절로 보내요');
+      };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { queue(); return; }
+      bulk.saving = true;
+      renderBulkList();
+      callServer('saveBulkAttendance', adminKey.get(), sentDate, sum.ids).then(function (result) {
+        if (!bulk) return;
+        bulk.saving = false;
+        showSaved(result.saved + '명 출석을 저장했어요');
+        loadBulk();
+      }, function (err) {
+        if (!bulk) return;
+        bulk.saving = false;
+        if (err.message === RELOGIN_MESSAGE) { bulkFail(err); return; }
+        if (shouldQueue(err)) { queue(); return; }
+        renderBulkList();
+        showError(err.message, saveBulk);
+      });
+    });
+  }
+
+  function bulkLogin(form) {
+    var password = form.querySelector('input').value;
+    if (!password) return;
+    hideError();
+    callServer('adminLogin', password).then(function (result) {
+      if (result.role === 'member') { renderBulkLogin('행정팀 비밀번호(열람용 또는 관리자)를 넣어 주세요.'); return; }
+      adminKey.set(result.token, result.role);
+      loadBulk();
+    }, function (err) { showError(err.message); });
+  }
+
+  function studentHtml(m) {
+    var stateClass = m.상태 === '출석' || m.예외 ? ' is-present' : (m.상태 === '결석' ? ' is-absent' : '');
+    var toggle = function (status, kind) {
+      var on = m.예외 ? status === '출석' : m.상태 === status;
+      return '<button type="button" class="btn toggle ' + kind + (on ? ' on' : '') + '" data-act="' + status + '" aria-pressed="' + on + '">' + status + '</button>';
+    };
+    var tag = memberTag(m);
+    return '<li class="student' + stateClass + '" data-id="' + esc(m.학생ID) + '">' +
+      '<div class="student-row"><div class="student-name">' + esc(m.표시이름) +
+      (tag ? '<span class="student-tag' + (tag === '담임' || tag === '예외' ? ' tag-teacher' : '') + '">' + (tag === '담임' || tag === '예외' ? tag : '(' + tag + ')') + '</span>' : '') + '</div>' +
+      toggle('출석', 'present') + toggle('결석', 'absent') + '</div>' +
+      (m.상태 === '결석'
+        ? '<input class="reason" type="text" maxlength="100" placeholder="사유(선택)" data-act="reason" value="' + esc(m.사유) +
+          '" aria-label="' + esc(m.표시이름) + ' 결석 사유">' +
+          '<button type="button" class="btn btn-exception" data-act="exception"' +
+          (m.예외 || trimReason_(m) !== '' ? '' : ' hidden') + (canException(m) ? '' : ' disabled') + '>' + esc(exceptionLabel(m)) + '</button>'
+        : '') +
+      '</li>';
+  }
+
+  function renderSheet() {
+    app().className = 'app';
+    var sundays = info.sundays;
+    var at = sundays.indexOf(date);
+    var counts = countStatuses(members);
+    var progress = progressText(counts);
+    var options = sundays.slice().reverse().map(function (d) {
+      return '<option value="' + d + '"' + (d === date ? ' selected' : '') + '>' + formatSundayLabel(d) + '</option>';
+    }).join('');
+    var html =
+      '<div class="sheet-head"><h1 class="sheet-title">' + esc(sheet.반) +
+      ' <span class="sheet-teacher">· ' + esc(sheet.담당교사) + '</span></h1>' +
+      '<button type="button" class="btn btn-text" data-act="change-class">반 바꾸기</button></div>' +
+      '<div class="date-nav">' +
+      '<button type="button" class="btn" data-act="prev" aria-label="지난 주일"' + (at <= 0 ? ' disabled' : '') + '>◀</button>' +
+      '<select class="date-select" data-act="date" aria-label="날짜">' + options + '</select>' +
+      '<button type="button" class="btn" data-act="next" aria-label="다음 주일"' + (at < 0 || at >= sundays.length - 1 ? ' disabled' : '') + '>▶</button>' +
+      '</div>' +
+      '<div class="hero"><h2 class="hero-title">오늘 온 친구를<br>눌러 주세요</h2>' +
+      '<div class="progress-row"><span>지금까지 <b>' + progress.present + '명</b> 왔어요</span>' +
+      '<span class="progress-num">' + progress.present + ' / ' + progress.total + '</span></div>' +
+      '<div class="progress" role="progressbar" aria-label="출석 체크 진행" aria-valuemin="0" aria-valuemax="' + progress.total +
+      '" aria-valuenow="' + progress.present + '"><div class="progress-bar" style="width: ' + progress.pct + '%"></div></div></div>' +
+      '<p class="counts"><span class="count-present">출석 ' + counts.출석 + '</span> · ' +
+      '<span class="count-absent">결석 ' + counts.결석 + '</span> · ' +
+      '<span class="count-pending">미입력 ' + counts.미입력 + '</span></p>' +
+      (sheet.excluded ? '<p class="notice">' + esc(excludedMessage(sheet.excluded)) + '</p>' : '');
+    if (members.length) {
+      html += '<ul class="student-list">' + members.map(studentHtml).join('') + '</ul>';
+    } else {
+      html += '<p class="empty">이 날짜에 이 반 명단이 없어요.</p>';
+    }
+    html += '<button type="button" class="btn btn-block add-friend" data-act="new-friend">+ 새 친구 추가</button>' +
+      '<div class="savebar"><div class="savebar-inner">' +
+      '<button type="button" class="btn btn-primary btn-block btn-save" data-act="save"' + (saving || !members.length ? ' disabled' : '') + '>' +
+      (saving ? '저장 중…' : '저장하기') + '</button></div></div>';
+    app().innerHTML = html;
+  }
+
+  // 아직 못 보낸 출석이 있으면 그 내용을 명단에 덮어쓴다 (보관함이 휴대폰의 최신 상태).
+  function withOutbox(cls, dateKey, list) {
+    var queued = Outbox.find('class|' + sheetKey(cls, dateKey));
+    return queued ? applyEntries(list, queued.args[2]) : list;
+  }
+
+  function rememberSheet(cls, dateKey, data) {
+    store.set(SHEET_CACHE_KEY, JSON.stringify(cachePutSheet(readJson(SHEET_CACHE_KEY), sheetKey(cls, dateKey), data)));
+  }
+
+  function copies(list) {
+    return list.map(function (m) { return Object.assign({}, m); });
+  }
+
+  // pending: 미리 불러 둔 getClassSheet 약속(있으면 서버를 다시 부르지 않는다)
+  // 휴대폰에 저장해 둔 그 반 명단이 있으면 먼저 보여 주고, 새 명단이 오면 바꾼다(그사이 누른 것은 남긴다).
+  function openSheet(nextClass, nextDate, pending) {
+    hideError();
+    store.set(LAST_CLASS_KEY, nextClass);
+    classKey = nextClass;
+    date = nextDate;
+    members = [];
+    snapshot = [];
+    var token = ++loadToken;
+    var saved = readJson(SHEET_CACHE_KEY);
+    var cached = saved && saved.items ? saved.items[sheetKey(nextClass, nextDate)] : null;
+    if (cached) {
+      sheet = cached;
+      members = withOutbox(nextClass, nextDate, copies(cached.members));
+      snapshot = copies(members);
+      renderSheet();
+    } else {
+      renderLoading();
+    }
+    (pending || callServer('getClassSheet', adminKey.get(), nextClass, nextDate)).then(function (result) {
+      if (token !== loadToken) return;
+      rememberSheet(nextClass, nextDate, result);
+      var fresh = withOutbox(nextClass, nextDate, result.members);
+      members = cached ? mergeFresh(fresh, members, snapshot) : fresh;
+      snapshot = copies(fresh);
+      sheet = result;
+      renderSheet();
+    }, function (err) {
+      if (token !== loadToken) return;
+      if (handleRelogin(err)) return;
+      if (cached && shouldQueue(err)) return; // 인터넷이 없으면 저장해 둔 명단으로 계속 쓴다
+      if (/없는 반이에요/.test(err.message)) {
+        store.set(LAST_CLASS_KEY, '');
+        renderClassPicker();
+        showError(err.message);
+        return;
+      }
+      renderMessage(err.message, function () { openSheet(nextClass, nextDate); });
+    });
+  }
+
+  // 저장하지 않은 변경이 있으면 묻고 옮긴다. 돌아가기를 누르면 화면을 그대로 다시 그린다.
+  function leave(go) {
+    if (!dirty()) { go(); return; }
+    confirmDialog('저장하지 않은 내용이 있어요. 저장하지 않고 옮길까요?', '옮기기', '돌아가기').then(function (ok) {
+      if (ok) go();
+      else if (bulk) renderBulk();
+      else renderSheet();
+    });
+  }
+
+  function setSaving(on) {
+    saving = on;
+    var btn = app().querySelector('[data-act="save"]');
+    if (!btn) return;
+    btn.disabled = on || !members.length;
+    btn.textContent = on ? '저장 중…' : '저장하기';
+  }
+
+  function save() {
+    if (saving) return;
+    var pending = pendingCount(members);
+    var ask = pending > 0 ? confirmDialog(pendingMessage(pending), '저장', '돌아가기') : Promise.resolve(true);
+    ask.then(function (ok) {
+      if (!ok) return;
+      var sentClass = classKey;
+      var sentDate = date;
+      var sent = members.map(function (m) { return Object.assign({}, m); });
+      var entries = toEntries(sent);
+      var keep = function () {
+        if (sentClass === classKey && sentDate === date) snapshot = sent;
+        if (sheet) rememberSheet(sentClass, sentDate, Object.assign({}, sheet, { members: sent }));
+      };
+      // 인터넷이 안 되거나 서버가 계속 바쁘면 휴대폰에 보관했다가 저절로 다시 보낸다.
+      var queue = function () {
+        Outbox.add({
+          key: 'class|' + sheetKey(sentClass, sentDate), fn: 'saveClassSheet',
+          args: [sentClass, sentDate, entries], label: sentClass + ' ' + formatShortDate(sentDate),
+        });
+        keep();
+        showSaved('인터넷이 안 돼서 휴대폰에 보관했어요. 연결되면 저절로 보내요');
+      };
+      hideError();
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { queue(); return; }
+      setSaving(true);
+      callServer('saveClassSheet', adminKey.get(), sentClass, sentDate, entries).then(function (result) {
+        setSaving(false);
+        keep();
+        showSaved(savedMessage(sentClass, sentDate, result.saved));
+      }, function (err) {
+        setSaving(false);
+        if (handleRelogin(err)) return;
+        if (shouldQueue(err)) { queue(); return; }
+        showError(err.message, save);
+      });
+    });
+  }
+
+  // 새 친구를 서버에 넣고 명단만 다시 받는다. 눌러 둔 출석은 그대로, 새 사람은 미입력으로 이어 붙인다.
+  function addFriend() {
+    if (saving) return;
+    var sentClass = classKey;
+    var sentDate = date;
+    var classInfo = info.classes.find(function (c) { return c.반 === sentClass; });
+    friendDialog(classInfo).then(function (picked) {
+      if (!picked) return null;
+      return confirmDialog(newFriendConfirm(picked.name, sentClass, sentDate), '넣기', '돌아가기').then(function (ok) {
+        if (!ok) return null;
+        var same = members.some(function (m) { return m.이름 === picked.name; });
+        if (!same) return picked;
+        return confirmDialog('같은 이름이 있어요. 그래도 넣을까요?', '넣기', '돌아가기').then(function (again) {
+          return again ? picked : null;
+        });
+      });
+    }).then(function (picked) {
+      if (!picked) return;
+      hideError();
+      return callServer('addNewFriend', adminKey.get(), sentClass, sentDate, picked.name, picked.grade).then(function () {
+        return callServer('getClassSheet', adminKey.get(), sentClass, sentDate);
+      }).then(function (result) {
+        if (sentClass !== classKey || sentDate !== date) return;
+        var known = {};
+        members.forEach(function (m) { known[m.학생ID] = true; });
+        var added = result.members.filter(function (m) { return !known[m.학생ID]; });
+        members = mergeMembers(result.members, members);
+        snapshot = snapshot.concat(added.map(function (m) { return Object.assign({}, m); }));
+        renderSheet();
+        showSaved('명단에 넣었어요');
+      });
+    }).catch(function (err) {
+      if (handleRelogin(err)) return;
+      showError(err.message);
+    });
+  }
+
+  function updateMember(id, change) {
+    members = members.map(function (m) { return m.학생ID === id ? change(m) : m; });
+  }
+
+  function onClick(event) {
+    var target = event.target.closest('button');
+    if (!target || target.disabled) return;
+    var picked = target.getAttribute('data-class');
+    if (picked) { openSheet(picked, info.defaultSunday); return; }
+    var act = target.getAttribute('data-act');
+    var at = info && date ? info.sundays.indexOf(date) : -1;
+    if (act === 'retry' && retryAction) retryAction();
+    else if (act === 'bulk-open') openBulk(info.defaultSunday);
+    else if (act === 'bulk-back') leave(renderClassPicker);
+    else if (act === 'bulk-save') saveBulk();
+    else if (act === 'bulk-class') {
+      var key = target.getAttribute('data-key');
+      bulk.open[key] = !bulk.open[key];
+      renderBulkList();
+    } else if (act === 'bulk-toggle') {
+      var bid = target.getAttribute('data-id') || target.closest('li').getAttribute('data-id');
+      bulk.checked[bid] = !bulk.checked[bid];
+      renderBulkList();
+    }
+    else if (act === 'change-class') leave(renderClassPicker);
+    else if (act === 'prev') leave(function () { openSheet(classKey, info.sundays[at - 1]); });
+    else if (act === 'next') leave(function () { openSheet(classKey, info.sundays[at + 1]); });
+    else if (act === 'save') save();
+    else if (act === 'new-friend') addFriend();
+    else if (act === 'exception') {
+      updateMember(target.closest('li').getAttribute('data-id'), toggleException);
+      renderSheet();
+    } else if (act === '출석' || act === '결석') {
+      var id = target.closest('li').getAttribute('data-id');
+      updateMember(id, function (m) { return toggleStatus(m, act); });
+      renderSheet();
+    }
+  }
+
+  function onChange(event) {
+    var act = event.target.getAttribute('data-act');
+    var picked = event.target.value;
+    if (act === 'bulk-date') {
+      leave(function () { bulk.date = picked; loadBulk(); });
+      return;
+    }
+    if (act !== 'date') return;
+    leave(function () { openSheet(classKey, picked); });
+  }
+
+  function onSubmit(event) {
+    var form = event.target.closest('form[data-form="bulk-login"]');
+    if (!form) return;
+    event.preventDefault();
+    bulkLogin(form);
+  }
+
+  // 사유 칸은 다시 그리지 않고 값만 바꾼다 (입력 중 커서가 튀지 않게).
+  function onInput(event) {
+    if (event.target.getAttribute('data-act') === 'bulk-search') {
+      bulk.query = event.target.value;
+      renderBulkList();
+      return;
+    }
+    if (event.target.getAttribute('data-act') !== 'reason') return;
+    var id = event.target.closest('li').getAttribute('data-id');
+    var value = event.target.value;
+    updateMember(id, function (m) { return Object.assign({}, m, { 사유: value }); });
+    // 다시 그리지 않고 예외인정 버튼만 사유 유무에 맞춰 보이거나 숨긴다.
+    var member = members.find(function (m) { return m.학생ID === id; });
+    var btn = event.target.closest('li').querySelector('[data-act="exception"]');
+    if (member && btn) {
+      btn.hidden = !member.예외 && trimReason_(member) === '';
+      btn.disabled = !canException(member);
+    }
+  }
+
+  function bind() {
+    if (bound) return;
+    bound = true;
+    var root = app();
+    root.addEventListener('click', onClick);
+    root.addEventListener('change', onChange);
+    root.addEventListener('input', onInput);
+    root.addEventListener('submit', onSubmit);
+    // 태블릿을 돌리거나 창 크기가 바뀌면 표/목록을 다시 고른다.
+    var wasWide = null;
+    window.addEventListener('resize', function () {
+      if (!bulk || !bulk.data) return;
+      var wide = bulkWide();
+      if (wide !== wasWide) { wasWide = wide; renderBulkList(); }
+    });
+    window.addEventListener('beforeunload', function (event) {
+      if (!dirty()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
+    var hiddenAt = null;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (shouldRefresh(hiddenAt, Date.now(), dirty())) start();
+      hiddenAt = null;
+    });
+  }
+
+  // 앱 정보로 첫 화면을 연다: 지난번 반이 있으면 그 반, 없으면 반 고르기.
+  function route(early, guess, last) {
+    if (!info.classes.length) { renderMessage('아직 명단이 없어요. 관리자에게 알려 주세요.'); return; }
+    if (!info.sundays.length) { renderMessage('아직 출석을 받을 주일이 없어요.'); return; }
+    var first = pickStartClass(last, info.classes);
+    if (first) openSheet(first, info.defaultSunday, early && first === last && guess === info.defaultSunday ? early : null);
+    else renderClassPicker();
+  }
+
+  // 이번 주에 저장해 둔 앱 정보가 있으면 서버를 기다리지 않고 바로 연다(새 정보는 뒤에서 받아 둔다).
+  // 없으면 앱 정보와 지난번 반 명단을 동시에 부른다 (서버를 차례로 부르면 그만큼 오래 걸린다).
+  function start() {
+    bind();
+    var last = store.get(LAST_CLASS_KEY);
+    var guess = localSunday(new Date());
+    var cachedInfo = readJson(INFO_CACHE_KEY);
+    var fresh = callServer('getAppInfo', adminKey.get()).then(function (result) {
+      store.set(INFO_CACHE_KEY, JSON.stringify(result));
+      return result;
+    });
+    if (cachedInfo && cachedInfo.defaultSunday === guess && cachedInfo.classes) {
+      info = cachedInfo;
+      route(null, guess, last);
+      fresh.then(function (result) {
+        var picking = !!app().querySelector('[data-act="bulk-open"]');
+        info = result;
+        if (picking) renderClassPicker();
+      }, function (err) { handleRelogin(err); });
+      return;
+    }
+    renderLoading();
+    var early = last ? callServer('getClassSheet', adminKey.get(), last, guess) : null;
+    if (early) early.catch(function () { /* 아래에서 쓰지 않으면 버린다 */ });
+    fresh.then(function (result) {
+      info = result;
+      route(early, guess, last);
+    }, function (err) {
+      if (handleRelogin(err)) return;
+      renderMessage(err.message, start);
+    });
+  }
+
+  return { start: start };
+})();
+</script>
+
+  <script>
+// 대시보드 계산. 서버가 보낸 데이터(getDashboardData)만 받는 순수 함수. 화면과 Node 테스트가 함께 읽는다.
+// 사람 한 줄의 주일 날짜 칸은 출석 1, 결석 0이고, 칸이 없으면 미입력이다.
+// 숫자 규칙은 설계 문서(2026-10-25) 7장과 같다. 서버 함수와 이름이 겹치지 않게 모두 dc로 시작한다.
+
+function dcHas_(person, week) {
+  return Object.prototype.hasOwnProperty.call(person, week);
+}
+
+// 그 주일의 소속. moves에서 그 주보다 늦지 않은 마지막 것. 소속이 없으면 null.
+function dcMemberAt(person, week) {
+  var found = null;
+  (person.moves || []).forEach(function (m) { if (m.from <= week) found = m; });
+  return found && found.cls ? { cls: found.cls } : null;
+}
+
+// 그 주일 기록이 저장된 반. 반을 옮긴 사람만 clsAt이 있다.
+function dcClassAt(person, week) {
+  return person.clsAt && person.clsAt[week] ? person.clsAt[week] : person.cls;
+}
+
+function dcIsExcluded(data, week) {
+  for (var i = 0; i < data.excluded.length; i++) {
+    if (data.excluded[i].week === week) return data.excluded[i].reason;
+  }
+  return null;
+}
+
+// 예외인정 받은 주일인가 (그 칸은 출석 1로 들어 있다)
+function dcIsException(person, week) {
+  return (person.exceptions || []).indexOf(week) >= 0;
+}
+
+// 명단에서 뺀 사람인가. 빼는 주일이 최근 주일 뒤면 아직 명단에 있는 것이다.
+function dcIsRemoved_(data, person) {
+  return !!person.removed && person.removed <= data.최근주일;
+}
+
+// 칸 하나: o 출석, x 결석, - 미입력(그 주 소속인데 기록 없음), null 소속 아님. exception은 예외인정 출석.
+function dcCell(data, person, week) {
+  var excluded = dcIsExcluded(data, week) !== null;
+  if (dcHas_(person, week)) {
+    return { state: person[week] === 1 ? 'o' : 'x', excluded: excluded, exception: person[week] === 1 && dcIsException(person, week) };
+  }
+  return { state: dcMemberAt(person, week) !== null ? '-' : null, excluded: excluded, exception: false };
+}
+
+// 기간 줄. quick: 10w(최근 10주) / 26w(최근 6개월) / year(학년도 전체) / null(직접). 학년도 밖은 data.weeks에 없다.
+function dcRange(data, sel) {
+  var weeks = data.weeks;
+  var quick = sel.quick || null;
+  if (!quick && (!sel.start || !sel.end)) quick = '10w';
+  if (quick === '10w') return { weeks: weeks.slice(-10), quick: quick };
+  if (quick === '26w') return { weeks: weeks.slice(-26), quick: quick };
+  if (quick === 'year') return { weeks: weeks.slice(), quick: quick };
+  var start = sel.start < sel.end ? sel.start : sel.end;
+  var end = sel.start < sel.end ? sel.end : sel.start;
+  return { weeks: weeks.filter(function (w) { return w >= start && w <= end; }), quick: null };
+}
+
+// 주차 번호. 학년도 시작주일이 1주차.
+function dcWeekNo(data, week) {
+  return data.weeks.indexOf(week) + 1;
+}
+
+function dcStudentGrades_(data) {
+  var grades = [];
+  data.classes.forEach(function (c) {
+    if (c.kind === '학생' && c.grade !== null && grades.indexOf(c.grade) < 0) grades.push(c.grade);
+  });
+  return grades.sort();
+}
+
+// 그래프 보기 필터 목록
+function dcGroups(data) {
+  var groups = [
+    { id: 'students', label: '전체 학생', kind: 'all' },
+    { id: 'teachers', label: '전체 담임교사', kind: 'all' },
+    { id: 'admin', label: '행정팀', kind: 'all' },
+  ];
+  dcStudentGrades_(data).forEach(function (g) { groups.push({ id: 'g' + g, label: g + '학년 전체', kind: 'grade' }); });
+  data.classes.forEach(function (c) {
+    if (c.kind === '학생') groups.push({ id: 'c:' + c.key, label: c.key, kind: 'class' });
+  });
+  return groups;
+}
+
+// 묶음 → 사람 구분과 반 목록. classes가 null이면 모든 반.
+function dcGroupDef_(data, groupId) {
+  var keysOf = function (test) {
+    var set = {};
+    data.classes.forEach(function (c) { if (test(c)) set[c.key] = true; });
+    return set;
+  };
+  if (groupId === 'teachers') return { role: '담임교사', classes: null };
+  if (groupId === 'admin') return { role: '행정교사', classes: keysOf(function (c) { return c.kind === '행정교사'; }) };
+  if (/^g\d+$/.test(groupId)) {
+    var grade = Number(groupId.slice(1));
+    return { role: '학생', classes: keysOf(function (c) { return c.kind === '학생' && c.grade === grade; }) };
+  }
+  if (groupId.indexOf('c:') === 0) {
+    var one = {};
+    one[groupId.slice(2)] = true;
+    return { role: '학생', classes: one };
+  }
+  return { role: '학생', classes: keysOf(function (c) { return c.kind === '학생'; }) };
+}
+
+// 주마다 출석·결석·미입력·재적 인원. 재적 = 그 주 그 묶음 소속(명단에 있는 사람) + 그날 그 묶음 반에 기록이 있는 사람.
+// 반은 기록에 저장된 그날의 반으로 센다.
+function dcWeeklyCounts(data, groupId, weeks) {
+  var def = dcGroupDef_(data, groupId);
+  var inSet = function (cls) { return def.classes === null || def.classes[cls] === true; };
+  var people = data.roster.filter(function (p) { return p.role === def.role; });
+  return weeks.map(function (week) {
+    var row = { week: week, present: 0, absent: 0, pending: 0, enrolled: 0, excluded: dcIsExcluded(data, week) };
+    people.forEach(function (p) {
+      var recorded = dcHas_(p, week) && inSet(dcClassAt(p, week));
+      var m = dcMemberAt(p, week);
+      if (!recorded && !(m && inSet(m.cls))) return;
+      row.enrolled += 1;
+      if (recorded && p[week] === 1) row.present += 1;
+      else if (recorded) row.absent += 1;
+    });
+    row.pending = Math.max(0, row.enrolled - row.present - row.absent);
+    return row;
+  });
+}
+
+// 그 달 집계 제외가 아닌 주일들의 출석 인원 평균 (소수 첫째 자리)
+function dcMonthlyAverages(rows) {
+  var byMonth = {};
+  var months = [];
+  rows.forEach(function (r) {
+    if (r.excluded !== null) return;
+    var month = r.week.slice(0, 7);
+    if (!byMonth[month]) { byMonth[month] = []; months.push(month); }
+    byMonth[month].push(r.present);
+  });
+  return months.sort().map(function (month) {
+    var list = byMonth[month];
+    var sum = list.reduce(function (n, v) { return n + v; }, 0);
+    return { month: month, average: Math.round(sum / list.length * 10) / 10, weeks: list.length };
+  });
+}
+
+// ── 사람별 ───────────────────────────────────────────
+
+function dcText_(a, b) {
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+function dcClassOrder_(data) {
+  var order = {};
+  data.classes.forEach(function (c, i) { order[c.key] = i; });
+  return function (key) { return order[key] === undefined ? data.classes.length : order[key]; };
+}
+
+// "출석 8/10"의 두 숫자. 분모는 집계 제외가 아닌 주의 출석+결석.
+function dcCount(data, person, weeks) {
+  var out = { present: 0, total: 0 };
+  weeks.forEach(function (w) {
+    if (!dcHas_(person, w) || dcIsExcluded(data, w) !== null) return;
+    out.total += 1;
+    if (person[w] === 1) out.present += 1;
+  });
+  return out;
+}
+
+// 개인 출석률(%) = 출석 ÷ (출석 + 결석). 미입력과 집계 제외 주는 뺀다. 기록이 없으면 null.
+function dcRate(data, person, from, to) {
+  var weeks = data.weeks.filter(function (w) { return (!from || w >= from) && (!to || w <= to); });
+  var c = dcCount(data, person, weeks);
+  return c.total ? Math.round(c.present * 100 / c.total) : null;
+}
+
+// 기간에 걸친 달, 최근 달부터
+function dcMonths(weeks) {
+  var months = [];
+  weeks.forEach(function (w) {
+    var m = w.slice(0, 7);
+    if (months.indexOf(m) < 0) months.push(m);
+  });
+  return months.sort().reverse();
+}
+
+// 개인별 출석률 표. classKey: '' 전체, 'N학년' 그 학년, 그 밖에 반 하나 (학생일 때만 쓴다).
+function dcRateTable(data, opt) {
+  var orderOf = dcClassOrder_(data);
+  var gradeOf = {};
+  data.classes.forEach(function (c) { gradeOf[c.key] = c.grade; });
+  var key = opt.role === '학생' ? (opt.classKey || '') : '';
+  var grade = /^\d+학년$/.test(key) ? parseInt(key, 10) : null;
+  return data.roster
+    .filter(function (p) {
+      if (p.role !== opt.role) return false;
+      if (!opt.includeRemoved && dcIsRemoved_(data, p)) return false;
+      if (grade !== null) return gradeOf[p.cls] === grade;
+      return !key || p.cls === key;
+    })
+    .sort(function (a, b) { return (orderOf(a.cls) - orderOf(b.cls)) || dcText_(a.display, b.display) || dcText_(a.id, b.id); })
+    .map(function (p) {
+      return {
+        person: p,
+        year: dcRate(data, p),
+        months: (opt.months || []).map(function (m) { return dcRate(data, p, m + '-01', m + '-31'); }),
+      };
+    });
+}
+
+function dcLastPresent_(data, person) {
+  for (var i = data.weeks.length - 1; i >= 0; i--) {
+    if (person[data.weeks[i]] === 1) return data.weeks[i];
+  }
+  return '';
+}
+
+function dcByGrade_(a, b) {
+  var ga = a.grade === null ? 99 : a.grade;
+  var gb = b.grade === null ? 99 : b.grade;
+  return ga - gb;
+}
+
+// 장기결석(연속 결석이 data.기준.장기결석 이상)인 명단 속 학생. 예외인정은 출석이라 연속이 끊긴다. 최근 주일부터 거꾸로 세며 집계 제외 주와 미입력 주는 건너뛴다.
+function dcStreaks(data) {
+  var out = [];
+  data.roster.forEach(function (p) {
+    if (p.role !== '학생' || dcIsRemoved_(data, p)) return;
+    var streak = 0;
+    var fromWeek = '';
+    var toWeek = '';
+    var lastPresent = '';
+    for (var i = data.weeks.length - 1; i >= 0; i--) {
+      var w = data.weeks[i];
+      if (dcIsExcluded(data, w) !== null || !dcHas_(p, w)) continue;
+      if (p[w] === 1) { lastPresent = w; break; }
+      streak += 1;
+      if (!toWeek) toWeek = w;
+      fromWeek = w;
+    }
+    if (streak < data.기준.장기결석) return;
+    out.push({
+      person: p, grade: p.grade, classLabel: p.cls, streak: streak,
+      fromWeek: fromWeek, toWeek: toWeek, fromNo: dcWeekNo(data, fromWeek), toNo: dcWeekNo(data, toWeek), lastPresent: lastPresent,
+    });
+  });
+  return out.sort(function (a, b) { return (b.streak - a.streak) || dcByGrade_(a, b) || dcText_(a.person.display, b.person.display); });
+}
+
+// 장기결석인 학생 ID 모음 { 학생ID: true }
+function dcLongAbsentIds(data) {
+  var ids = {};
+  dcStreaks(data).forEach(function (s) { ids[s.person.id] = true; });
+  return ids;
+}
+
+// 지금 새친구반인 학생 중 새친구반으로 출석한 횟수(집계 제외 주 뺌)가 등반 기준 이상인 사람
+function dcPromotions(data) {
+  var out = [];
+  data.roster.forEach(function (p) {
+    if (p.role !== '학생' || p.cls !== '새친구반' || dcIsRemoved_(data, p)) return;
+    var count = data.weeks.filter(function (w) {
+      return p[w] === 1 && dcClassAt(p, w) === '새친구반' && dcIsExcluded(data, w) === null;
+    }).length;
+    if (count >= data.기준.등반) out.push({ person: p, grade: p.grade, count: count });
+  });
+  return out.sort(function (a, b) { return (b.count - a.count) || dcText_(a.person.display, b.person.display); });
+}
+
+function dcReasonMap(list) {
+  var map = {};
+  (list || []).forEach(function (r) { map[r.person + '_' + r.week] = r.reason; });
+  return map;
+}
+
+// 상세 패널. reasonMap이 null이면(관리자 아님) 사유 자리는 null.
+function dcPersonDetail(data, personId, weeks, reasonMap) {
+  var person = data.roster.find(function (p) { return p.id === personId; });
+  if (!person) return null;
+  var c = dcCount(data, person, weeks);
+  var strip = weeks.map(function (w) {
+    var cell = dcCell(data, person, w);
+    return { week: w, state: cell.state, excluded: cell.excluded, exception: cell.exception };
+  });
+  var exceptions = weeks.filter(function (w) { return dcIsException(person, w); }).reverse().map(function (w) {
+    return { week: w, weekNo: dcWeekNo(data, w), reason: reasonMap ? (reasonMap[person.id + '_' + w] || '') : null };
+  });
+  var absences = weeks.filter(function (w) { return person[w] === 0 && !dcIsException(person, w); }).reverse().map(function (w) {
+    return { week: w, weekNo: dcWeekNo(data, w), reason: reasonMap ? (reasonMap[person.id + '_' + w] || '') : null };
+  });
+  return { person: person, present: c.present, absent: c.total - c.present, strip: strip, absences: absences, exceptions: exceptions, reasonsShown: !!reasonMap };
+}
+
+// 반별 출석부 표. view: all / teachers / admin / 반 key
+function dcRosterView(data, view, weeks) {
+  var orderOf = dcClassOrder_(data);
+  var hot = dcLongAbsentIds(data);
+  var row = function (p, cells) {
+    return { person: p, cells: cells, count: dcCount(data, p, weeks), hot: !!hot[p.id] };
+  };
+  var plainRows = function (people) {
+    return people.map(function (p) { return row(p, weeks.map(function (w) { return dcCell(data, p, w); })); });
+  };
+  var active = function (p) { return !dcIsRemoved_(data, p); };
+  var byName = function (a, b) { return dcText_(a.display, b.display) || dcText_(a.id, b.id); };
+  var teachersCard = function () {
+    var people = data.roster.filter(function (p) { return p.role === '담임교사' && active(p); })
+      .sort(function (a, b) { return (orderOf(a.cls) - orderOf(b.cls)) || byName(a, b); });
+    return { id: 'teachers', title: '교사별 출석 현황', withClass: true, rows: plainRows(people) };
+  };
+  var adminCard = function () {
+    var people = data.roster.filter(function (p) { return p.role === '행정교사' && active(p); }).sort(byName);
+    return { id: 'admin', title: '행정팀', withClass: false, rows: plainRows(people) };
+  };
+  var classCard = function (key) {
+    var people = data.roster.filter(function (p) {
+      if (p.cls === key && active(p)) return true;
+      return weeks.some(function (w) { return dcHas_(p, w) && dcClassAt(p, w) === key; });
+    }).sort(function (a, b) {
+      return ((b.role === '담임교사') - (a.role === '담임교사')) ||
+        (!!hot[a.id] - !!hot[b.id]) ||
+        byName(a, b);
+    });
+    // 그 주에 이 반 소속(기록이 있으면 기록의 반)일 때만 칸을 채운다.
+    var rows = people.map(function (p) {
+      return row(p, weeks.map(function (w) {
+        var cell = dcCell(data, p, w);
+        var here = dcHas_(p, w) ? dcClassAt(p, w) === key : (dcMemberAt(p, w) || {}).cls === key;
+        return here ? cell : { state: null, excluded: cell.excluded, exception: false };
+      }));
+    });
+    return { id: key, title: key, withClass: false, rows: rows };
+  };
+  if (view === 'teachers') return [teachersCard()];
+  if (view === 'admin') return [adminCard()];
+  if (view !== 'all') return [classCard(view)];
+  return [teachersCard(), adminCard()].concat(
+    data.classes.filter(function (c) { return c.kind === '학생'; }).map(function (c) { return classCard(c.key); }));
+}
+
+// ── 반 배정용 출석 그룹 (관리 → 출석 그룹) ──
+var DC_GRADE_LETTERS = ['A', 'B', 'C', 'D', 'E'];
+var DC_GRADE_CUTS = [90, 75, 50, 25]; // 점수 방식: A 90% 이상, B 75%, C 50%, D 25%, 그 아래 E
+var DC_GRADE_FEW = '기록 적음';
+
+function dcGradeByScore_(rate) {
+  for (var i = 0; i < DC_GRADE_CUTS.length; i++) if (rate >= DC_GRADE_CUTS[i]) return DC_GRADE_LETTERS[i];
+  return 'E';
+}
+
+// 지금 명단에 있는 학생의 학년도 전체 출석 그룹.
+// opt.method: 'ratio'(출석률 순으로 20%씩 A~E, 같은 출석률은 같은 그룹) / 'score'(DC_GRADE_CUTS)
+// opt.minWeeks: 출석+결석이 이보다 적으면 그룹 대신 '기록 적음'
+// 그룹 → 출석률 높은 순 → 반 순서 → 이름 순으로 돌려준다.
+function dcGradeRows(data, opt) {
+  var orderOf = dcClassOrder_(data);
+  var minWeeks = Math.max(0, Number(opt.minWeeks) || 0);
+  var rows = data.roster
+    .filter(function (p) { return p.role === '학생' && !dcIsRemoved_(data, p); })
+    .map(function (p) {
+      var c = dcCount(data, p, data.weeks);
+      return {
+        person: p, present: c.present, absent: c.total - c.present, total: c.total,
+        exact: c.total ? c.present / c.total : 0,
+        rate: c.total ? Math.round(c.present * 100 / c.total) : null,
+        grade: DC_GRADE_FEW,
+      };
+    });
+  var graded = rows.filter(function (r) { return r.total > 0 && r.total >= minWeeks; });
+  if (opt.method === 'score') {
+    graded.forEach(function (r) { r.grade = dcGradeByScore_(r.rate); });
+  } else {
+    graded.sort(function (a, b) { return b.exact - a.exact; });
+    var rank = 0;
+    graded.forEach(function (r, i) {
+      if (i === 0 || r.exact !== graded[i - 1].exact) rank = i;
+      r.grade = DC_GRADE_LETTERS[Math.floor(rank * DC_GRADE_LETTERS.length / graded.length)];
+    });
+  }
+  var gradeOrder = function (g) { var at = DC_GRADE_LETTERS.indexOf(g); return at < 0 ? DC_GRADE_LETTERS.length : at; };
+  return rows.sort(function (a, b) {
+    return (gradeOrder(a.grade) - gradeOrder(b.grade)) || (b.exact - a.exact) ||
+      (orderOf(a.person.cls) - orderOf(b.person.cls)) || dcText_(a.person.display, b.person.display) || dcText_(a.person.id, b.person.id);
+  });
+}
+
+// 그룹별 인원 { A: n, ..., E: n, '기록 적음': n }
+function dcGradeCounts(rows) {
+  var out = {};
+  DC_GRADE_LETTERS.concat([DC_GRADE_FEW]).forEach(function (g) { out[g] = 0; });
+  rows.forEach(function (r) { out[r.grade] += 1; });
+  return out;
+}
+
+// 엑셀로 내려받을 표 (첫 줄이 열 이름)
+function dcGradeSheet(rows) {
+  var head = ['이름', '학년', '지금 반', '출석', '결석', '출석률(%)', '그룹'];
+  return [head].concat(rows.map(function (r) {
+    var p = r.person;
+    return [p.display, p.grade ? p.grade + '학년' : '', p.cls, r.present, r.absent, r.rate === null ? '' : r.rate, r.grade];
+  }));
+}
+</script>
+
+  <script>
+// 대시보드 화면 (reference/dashboard_reference.html 기준). 최상위에서는 함수만 정의한다.
+// 서버는 열 때 한 번만 부르고(getDashboardData), 숫자는 DashCalc.html의 dc* 함수로 계산한다.
+// 결석 사유는 관리자 열쇠가 있을 때만 getAbsenceReasons로 따로 받는다.
+
+var D3_URL = 'https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js';
+var DASH_TABS = [
+  { id: 'trend', label: '주차별 출석 현황' },
+  { id: 'roster', label: '반별 출석부' },
+  { id: 'rates', label: '개인별 출석률' },
+  { id: 'absence', label: '장기결석자 관리' },
+];
+var DASH_TAB_KEY = 'dashboard.tab';
+var DASH_VIEW_KEY = 'dashboard.rosterView';
+var DASH_ROLE_KEY = 'dashboard.rateRole';
+var DASH_SLOW_MS = 3000;
+var RATE_ROLES = [
+  { id: '학생', label: '학생' },
+  { id: '담임교사', label: '담임교사' },
+  { id: '행정교사', label: '행정팀' },
+];
+var ROLE_LABELS = { '학생': '학생', '담임교사': '담임', '행정교사': '행정교사' };
+
+function md(week) {
+  return Number(week.slice(5, 7)) + '/' + Number(week.slice(8, 10));
+}
+
+function dotDate(week) {
+  return week.replace(/-/g, '.');
+}
+
+function rangeLabel(weeks) {
+  if (!weeks.length) return '선택한 기간에 기록된 주일이 없어요';
+  return dotDate(weeks[0]) + '부터 ' + dotDate(weeks[weeks.length - 1]) + '까지 주일 ' + weeks.length + '회';
+}
+
+function stampLabel(stamp) {
+  var hour = Number(stamp.slice(11, 13));
+  var minute = stamp.slice(14, 16);
+  var h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return (hour < 12 ? '오전 ' : '오후 ') + h12 + ':' + minute + ' 기준';
+}
+
+// 맨 위 요약: 가장 최근 주일의 학생 출석 인원과 장기결석 학생 수
+function summaryLine(data) {
+  var week = data.weeks[data.weeks.length - 1];
+  var row = dcWeeklyCounts(data, 'students', [week])[0];
+  return {
+    week: md(week), present: row.present, enrolled: row.enrolled,
+    longAbsent: dcStreaks(data).length, threshold: data.기준.장기결석, excluded: row.excluded,
+  };
+}
+
+// 반별 출석부 표는 1년치 전체 보기면 계산이 무거워서, 같은 데이터·보기·기간이면 지난 결과를 쓴다
+// (상세 패널을 열고 닫을 때마다 다시 계산하지 않게).
+var rosterViewMemo = (function () {
+  var last = null;
+  return function (data, view, weeks) {
+    var key = view + '|' + weeks.join(',');
+    if (!last || last.data !== data || last.key !== key) last = { data: data, key: key, cards: dcRosterView(data, view, weeks) };
+    return last.cards;
+  };
+})();
+
+// 시작주일이 최근 주일보다 늦은 주일이면 새 학년도가 아직 안 시작한 것 (명단 교체 직후)
+function emptyWeeksMessage(data) {
+  var start = data.시작주일;
+  var isSunday = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(start || '') && new Date(start + 'T00:00:00Z').getUTCDay() === 0;
+  if (isSunday && start > data.최근주일) return '새 학년도는 ' + formatShortDate(start) + ' 주일부터 시작해요';
+  return '설정 탭에서 시작주일을 확인해 주세요';
+}
+
+function cellHtml(cell, hasReason) {
+  if (cell.state === 'o' && cell.exception) return '<span class="dash-badge is-o is-exception" aria-label="출석(예외인정)"><small>예외</small></span>';
+  if (cell.state === 'o') return '<span class="dash-badge is-o" aria-label="출석"></span>';
+  if (cell.state === 'x') return '<span class="dash-badge is-x' + (hasReason ? ' has-reason' : '') + '" aria-label="결석">결</span>';
+  if (cell.state === '-') return '<span class="dash-badge is-pending" aria-label="미입력">–</span>';
+  return '';
+}
+
+function countLabel(c) {
+  return c.total ? c.present + '/' + c.total : '—';
+}
+
+function rateLabel(rate) {
+  return rate === null || rate === undefined ? '—' : rate + '%';
+}
+
+function streakRow(x) {
+  return [
+    x.person.display, x.classLabel, x.streak + '주 연속',
+    x.fromNo + '주차부터 ' + x.toNo + '주차까지', md(x.fromWeek) + '~' + md(x.toWeek),
+    x.lastPresent ? md(x.lastPresent) : '없음',
+  ];
+}
+
+// 사유를 못 받았을 때. 열쇠가 만료됐으면 지우고 true. 다른 오류면 사유 없이 계속한다.
+function applyReasonsError(state, err) {
+  state.reasons = null;
+  if (err && err.message === RELOGIN_MESSAGE) {
+    adminKey.clear();
+    return true;
+  }
+  return false;
+}
+
+// 대시보드는 관리자·열람 비밀번호로만 열린다. 관리자 화면 링크는 관리자에게만 보인다.
+function showAdminLink() {
+  return !!adminKey.get() && adminKey.role() === 'admin';
+}
+
+var DashboardView = (function () {
+  var state = null;
+  var d3Promise = null;
+  var loadToken = 0;
+
+  function app() { return document.getElementById('app'); }
+
+  function newState() {
+    var tab = store.get(DASH_TAB_KEY);
+    return {
+      data: null, reasons: null, error: '', slow: false,
+      tab: DASH_TABS.some(function (t) { return t.id === tab; }) ? tab : 'trend',
+      sel: { quick: '10w', start: '', end: '' },
+      group: 'students',
+      rosterView: store.get(DASH_VIEW_KEY) || 'all',
+      rateRole: store.get(DASH_ROLE_KEY) || '학생',
+      rateClass: '', includeRemoved: false, absenceGrade: 0, who: null, d3Failed: false,
+    };
+  }
+
+  function loadD3() {
+    if (!d3Promise) {
+      d3Promise = typeof PREVIEW_NO_D3 !== 'undefined' && PREVIEW_NO_D3
+        ? Promise.reject(new Error('미리보기에서 막음'))
+        : loadScript(D3_URL);
+    }
+    return d3Promise;
+  }
+
+  // ── 서버 ──
+
+  function load() {
+    if (!hasRole('viewer')) { renderLogin(''); return; }
+    var token = ++loadToken;
+    state.error = '';
+    state.slow = false;
+    var slowTimer = setTimeout(function () {
+      if (token !== loadToken || state.data) return;
+      state.slow = true;
+      render();
+    }, DASH_SLOW_MS);
+    render();
+    callServer('getDashboardData', adminKey.get()).then(function (data) {
+      if (token !== loadToken) return;
+      clearTimeout(slowTimer);
+      state.data = data;
+      render();
+    }, function (err) {
+      if (token !== loadToken) return;
+      clearTimeout(slowTimer);
+      if (handleRelogin(err)) return;
+      state.error = err.message;
+      render();
+    });
+    loadReasons();
+  }
+
+  function loadReasons() {
+    var token = adminKey.get();
+    if (!token) { state.reasons = null; return; }
+    callServer('getAbsenceReasons', token).then(function (list) {
+      if (adminKey.get() !== token) return;
+      state.reasons = dcReasonMap(list);
+      render();
+    }, function (err) {
+      if (applyReasonsError(state, err)) {
+        renderGate('비밀번호가 바뀌었어요. 다시 넣어 주세요.');
+        return;
+      }
+      render();
+    });
+  }
+
+  // 처음 화면: 비밀번호 입력 (관리자 화면과 같은 모양)
+  function renderLogin(message) {
+    loadToken += 1;
+    state.data = null;
+    state.reasons = null;
+    var root = app();
+    root.className = 'app';
+    document.body.classList.remove('dash-page');
+    root.innerHTML = '<h1>중등부 출석부 대시보드</h1>' +
+      '<form class="admin-login" data-form="dash-login">' +
+      '<p class="lead">대시보드 비밀번호(열람용 또는 관리자)를 넣어 주세요</p>' +
+      (message ? '<p class="notice">' + esc(message) + '</p>' : '') +
+      '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="대시보드 비밀번호">' +
+      '<button type="submit" class="btn btn-primary btn-block admin-gap">확인</button></form>' +
+      '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+    var input = root.querySelector('input');
+    if (input) input.focus();
+  }
+
+  function login(form) {
+    var password = form.querySelector('input').value;
+    if (!password) return;
+    hideError();
+    callServer('adminLogin', password).then(function (result) {
+      if (result.role === 'member') { renderLogin('대시보드는 열람용 또는 관리자 비밀번호로 열려요.'); return; }
+      adminKey.set(result.token, result.role);
+      load();
+    }, function (err) { showError(err.message); });
+  }
+
+  function onSubmit(event) {
+    var form = event.target.closest('form[data-form="dash-login"]');
+    if (!form) return;
+    event.preventDefault();
+    login(form);
+  }
+
+  // 이 휴대폰에서 비밀번호를 지우고 첫 화면으로
+  function logout() {
+    adminKey.clear();
+    renderGate('');
+  }
+
+  // ── 그리기 ──
+
+  function weeksNow() {
+    return dcRange(state.data, state.sel).weeks;
+  }
+
+  function headHtml() {
+    var html = '<header class="dash-head"><h1 class="dash-title">중등부 출석부</h1>' +
+      '<span class="dash-admin">' +
+      (showAdminLink() ? '<a class="dash-link" href="' + esc(pageUrl('admin')) + '">관리자 화면</a>' : '') +
+      '<button type="button" class="dash-btn" data-act="logout">로그아웃</button></span></header>';
+    var d = state.data;
+    if (d && d.weeks.length) {
+      var s = summaryLine(d);
+      // 맨 위 큰 문장: "학생 184명 중 153명이 왔어요"
+      html += '<div class="dash-hero"><span class="dash-hero-date">' + esc(s.week) + ' 주일' +
+        (s.excluded !== null ? ' · ' + esc(s.excluded || '집계 제외') + ' (집계 제외)' : '') + '</span>' +
+        '<p class="dash-hero-title">학생 ' + s.enrolled + '명 중 ' + s.present + '명이 왔어요</p>' +
+        '<p class="dash-summary"><span>장기결석 학생 <b>' + s.longAbsent + '명</b></span> ' +
+        '<span class="dash-stamp">' + esc(stampLabel(d.기준시각)) + ' · <button type="button" class="dash-link" data-act="refresh">새로 고침</button></span></p></div>';
+    }
+    return html;
+  }
+
+  function tabsHtml() {
+    return '<nav class="dash-tabs" role="tablist">' + DASH_TABS.map(function (t) {
+      return '<button type="button" class="dash-tab" role="tab" data-act="tab" data-tab="' + t.id + '" aria-selected="' + (t.id === state.tab) + '">' + esc(t.label) + '</button>';
+    }).join('') + '</nav>';
+  }
+
+  function periodHtml() {
+    var d = state.data;
+    var r = dcRange(d, state.sel);
+    var start = state.sel.quick ? (r.weeks[0] || '') : state.sel.start;
+    var end = state.sel.quick ? (r.weeks[r.weeks.length - 1] || '') : state.sel.end;
+    var chip = function (id, label) {
+      return '<button type="button" class="dash-chip" data-act="quick" data-quick="' + id + '" aria-pressed="' + (r.quick === id) + '">' + label + '</button>';
+    };
+    return '<div class="dash-period">' +
+      '<label>시작 <input type="date" data-act="start" value="' + esc(start) + '" min="' + esc(d.시작주일) + '" max="' + esc(d.최근주일) + '"></label>' +
+      '<label>종료 <input type="date" data-act="end" value="' + esc(end) + '" min="' + esc(d.시작주일) + '" max="' + esc(d.최근주일) + '"></label>' +
+      '<div class="dash-chips">' + chip('10w', '최근 10주') + chip('26w', '최근 6개월') + chip('year', '올해 전체') + '</div>' +
+      '<span class="dash-range">' + esc(rangeLabel(r.weeks)) + '</span></div>';
+  }
+
+  function render() {
+    var root = app();
+    root.className = 'app app-dash';
+    document.body.classList.add('dash-page');
+    var html = '<div class="dash">' + headHtml();
+    if (state.error) {
+      html += '<div class="dash-card dash-fail"><p>대시보드를 불러오지 못했어요</p><p class="dash-note">' + esc(state.error) + '</p>' +
+        '<button type="button" class="dash-btn" data-act="retry">다시 시도</button></div>';
+    } else if (!state.data) {
+      html += '<div class="dash-card dash-skeleton">' + (state.slow ? '<p class="dash-note">불러오는 중이에요…</p>' : '') + '</div>';
+    } else if (!state.data.weeks.length) {
+      html += '<div class="dash-card"><p>' + esc(emptyWeeksMessage(state.data)) + '</p></div>';
+    } else {
+      html += tabsHtml();
+      if (state.tab !== 'absence') html += periodHtml();
+      html += '<section class="dash-page-body">' + pageHtml() + '</section>';
+    }
+    html += '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p></div>';
+    root.innerHTML = html;
+    if (state.data && state.data.weeks.length && state.tab === 'trend') drawChart();
+  }
+
+  function pageHtml() {
+    if (state.tab === 'roster') return rosterHtml();
+    if (state.tab === 'rates') return ratesHtml();
+    if (state.tab === 'absence') return absenceHtml();
+    return trendHtml();
+  }
+
+  // ── 1. 주차별 출석 현황 ──
+
+  function trendRows() {
+    return dcWeeklyCounts(state.data, state.group, weeksNow());
+  }
+
+  function trendHtml() {
+    var groups = dcGroups(state.data);
+    if (!groups.some(function (g) { return g.id === state.group; })) state.group = 'students';
+    var label = groups.filter(function (g) { return g.id === state.group; })[0].label;
+    var optgroup = function (kind, title) {
+      return '<optgroup label="' + title + '">' + groups.filter(function (g) { return g.kind === kind; }).map(function (g) {
+        return '<option value="' + esc(g.id) + '"' + (g.id === state.group ? ' selected' : '') + '>' + esc(g.label) + '</option>';
+      }).join('') + '</optgroup>';
+    };
+    var rows = trendRows();
+    var enrolled = rows.length ? rows[rows.length - 1].enrolled : 0;
+    var monthly = dcMonthlyAverages(rows);
+    var html = '<div class="dash-card"><div class="dash-controls"><h2>' + esc(label) + ' 주차별 출석 인원</h2>' +
+      '<label class="dash-select-label">보기 <select class="dash-select" data-act="group">' +
+      optgroup('all', '전체') + optgroup('grade', '학년별') + optgroup('class', '반별') + '</select></label></div>';
+    if (!rows.length) return html + '<p class="dash-empty">선택한 기간에 기록된 주일이 없어요</p></div>';
+    html += '<p class="dash-note">재적 ' + enrolled + '명 기준입니다. 막대 위 숫자는 출석 인원입니다. 막대를 누르면 결석·미입력 인원이 보입니다.' +
+      (state.group === 'teachers' || state.group === 'admin' ? '' : ' 교사는 포함되지 않습니다.') + '</p>' +
+      '<div class="dash-chart" id="dash-chart">' + (state.d3Failed ? '' : '<div class="dash-skeleton dash-chart-wait"></div>') + '</div>';
+    html += '<h3 class="dash-sub">월별 평균 출석 인원</h3><div class="dash-wrap"><table class="dash-table"><thead><tr><th>달</th><th>평균</th><th>주일 수</th></tr></thead><tbody>' +
+      (monthly.length ? monthly.map(function (m) {
+        return '<tr><td>' + Number(m.month.slice(5)) + '월</td><td>' + m.average + '명</td><td>' + m.weeks + '</td></tr>';
+      }).join('') : '<tr><td colspan="3">집계할 주일이 없어요</td></tr>') + '</tbody></table></div>';
+    html += '<details class="dash-details"' + (state.d3Failed ? ' open' : '') + '><summary>숫자로 보기</summary><div class="dash-wrap"><table class="dash-table">' +
+      '<thead><tr><th>주일</th><th>출석</th><th>결석</th><th>미입력</th><th>재적</th></tr></thead><tbody>' +
+      rows.slice().reverse().map(function (r) {
+        return '<tr' + (r.excluded !== null ? ' class="is-excluded"' : '') + '><td>' + md(r.week) + (r.excluded !== null ? ' 제외' : '') + '</td><td>' + r.present + '</td><td>' + r.absent +
+          '</td><td>' + r.pending + '</td><td>' + r.enrolled + '</td></tr>';
+      }).join('') + '</tbody></table></div></details></div>';
+    return html;
+  }
+
+  function drawChart() {
+    if (state.d3Failed) return;
+    loadD3().then(function () {
+      var box = document.getElementById('dash-chart');
+      if (box && state.tab === 'trend') drawBars(box, trendRows());
+    }, function () {
+      state.d3Failed = true;
+      render();
+    });
+  }
+
+  // reference의 drawTrend를 옮겼다. 막대 위에는 출석 인원만 쓴다(출석률 없음).
+  function drawBars(box, rows) {
+    var W = Math.max(280, box.clientWidth);
+    var H = 320;
+    var m = { t: 40, r: 12, b: 30, l: 36 };
+    var enrolled = rows[rows.length - 1].enrolled;
+    var x = d3.scaleBand(rows.map(function (r) { return r.week; }), [m.l, W - m.r]).padding(0.3);
+    var top = Math.max(1, enrolled, d3.max(rows, function (r) { return r.present; }));
+    var y = d3.scaleLinear([0, top], [H - m.b, m.t]).nice();
+    box.innerHTML = '';
+    var svg = d3.select(box).append('svg').attr('width', '100%').attr('height', H).attr('viewBox', '0 0 ' + W + ' ' + H)
+      .attr('role', 'img').attr('aria-label', '주차별 출석 인원 막대 그래프');
+    var ticks = y.ticks(Math.min(5, y.domain()[1]));
+    svg.append('g').selectAll('line').data(ticks).join('line')
+      .attr('x1', m.l).attr('x2', W - m.r).attr('y1', function (d) { return y(d); }).attr('y2', function (d) { return y(d); })
+      .attr('stroke', 'var(--dash-grid)');
+    svg.append('g').selectAll('text').data(ticks).join('text')
+      .attr('x', m.l - 6).attr('y', function (d) { return y(d); }).attr('dy', '0.32em').attr('text-anchor', 'end')
+      .attr('class', 'dash-axis').text(function (d) { return d; });
+    var ey = y(enrolled);
+    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', ey).attr('y2', ey)
+      .attr('stroke', 'var(--dash-ref)').attr('stroke-dasharray', '4 4');
+    svg.append('text').attr('x', W - m.r).attr('y', ey - 6).attr('text-anchor', 'end').attr('class', 'dash-axis').text('재적 ' + enrolled + '명');
+    var bw = Math.min(32, x.bandwidth());
+    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', 'var(--dash-axis-line)');
+    var bars = svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', function (r) { return x(r.week) + (x.bandwidth() - bw) / 2; }).attr('width', bw)
+      .attr('y', function (r) { return y(r.present); }).attr('height', function (r) { return Math.max(0, y(0) - y(r.present)); })
+      .attr('rx', 4).attr('fill', function (r) { return r.excluded !== null ? 'var(--dash-ref)' : 'var(--dash-bar)'; });
+    if (x.step() >= 22) {
+      svg.append('g').selectAll('text').data(rows).join('text')
+        .attr('x', function (r) { return x(r.week) + x.bandwidth() / 2; }).attr('y', function (r) { return y(r.present) - 6; })
+        .attr('text-anchor', 'middle').attr('class', 'dash-bar-label')
+        .text(function (r) { return r.excluded !== null ? '제외' : r.present; });
+    }
+    var every = Math.max(1, Math.ceil(44 / x.step()));
+    svg.append('g').selectAll('text').data(rows.filter(function (_, i) { return (rows.length - 1 - i) % every === 0; })).join('text')
+      .attr('x', function (r) { return x(r.week) + x.bandwidth() / 2; }).attr('y', H - m.b + 20).attr('text-anchor', 'middle')
+      .attr('class', 'dash-axis').text(function (r) { return md(r.week); });
+
+    var tip = document.createElement('div');
+    tip.className = 'dash-tip';
+    tip.hidden = true;
+    box.appendChild(tip);
+    var show = function (event, r) {
+      bars.attr('opacity', function (d) { return d === r ? 1 : 0.55; });
+      tip.innerHTML = '<div class="dash-tip-h">' + esc(dotDate(r.week)) + ' 주일' + (r.excluded !== null ? ' · 집계 제외' + (r.excluded ? ' (' + esc(r.excluded) + ')' : '') : '') + '</div>' +
+        '<div>출석 ' + r.present + '명 · 결석 ' + r.absent + '명 · 미입력 ' + r.pending + '명</div><div>재적 ' + r.enrolled + '명</div>';
+      tip.hidden = false;
+      var p = d3.pointer(event, box);
+      tip.style.left = Math.min(Math.max(0, p[0] + 12), box.clientWidth - tip.offsetWidth) + 'px';
+      tip.style.top = Math.max(0, p[1] - 70) + 'px';
+    };
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', function (r) { return x(r.week) - (x.step() - x.bandwidth()) / 2; }).attr('width', x.step())
+      .attr('y', m.t).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('mousemove', show).on('pointerdown', show)
+      .on('mouseleave', function () { tip.hidden = true; bars.attr('opacity', 1); });
+  }
+
+  // ── 상세 패널 (2·3·4탭 공통) ──
+
+  function detailHtml() {
+    if (!state.who) return '';
+    var weeks = state.tab === 'absence' ? state.data.weeks : weeksNow();
+    var det = dcPersonDetail(state.data, state.who, weeks, state.reasons);
+    if (!det) return '';
+    var p = det.person;
+    var longIds = dcLongAbsentIds(state.data);
+    var html = '<div class="dash-card dash-detail"><div class="dash-detail-head"><h2>' + esc(p.display) + ' 출석 이력' +
+      (longIds[p.id] ? '<span class="dash-tag">장기결석</span>' : '') + '</h2>' +
+      '<button type="button" class="dash-btn" data-act="close">닫기</button></div>' +
+      '<p class="dash-note">' + esc(p.cls) + ' ' + esc(ROLE_LABELS[p.role] || p.role) + (dcIsRemoved_(state.data, p) ? ' · 명단에서 빠짐' : '') +
+      ' / ' + esc(rangeLabel(weeks)) + ' · 출석 ' + det.present + '회 결석 ' + det.absent + '회</p>' +
+      '<div class="dash-strip">' + det.strip.map(function (c) {
+        var cls = c.state === 'o' ? 'is-o' : (c.state === 'x' ? 'is-x' : (c.state === '-' ? 'is-pending' : 'is-none'));
+        return '<span class="dash-badge ' + cls + (c.excluded ? ' is-excluded' : '') + '" title="' + esc(dotDate(c.week)) + '">' + md(c.week) +
+          (c.exception ? '<small>예외</small>' : '') + '</span>';
+      }).join('') + '</div>';
+    if (!det.reasonsShown) {
+      html += '<p class="dash-lock">결석 사유를 불러오지 못했어요. 위의 새로 고침을 눌러 주세요.</p>';
+    }
+    if (det.reasonsShown && det.exceptions.length) {
+      html += '<div class="dash-reasons">' + det.exceptions.map(function (a) {
+        return '<div class="dash-reason"><span class="dash-when">' + esc(dotDate(a.week)) + ' (' + a.weekNo + '주차)</span>' +
+          '<span>출석 · 예외인정' + (a.reason ? ' · ' + esc(a.reason) : '') + '</span></div>';
+      }).join('') + '</div>';
+    }
+    html += '<div class="dash-reasons">' + (det.absences.length ? det.absences.map(function (a) {
+      var why = a.reason === null ? '' : (a.reason ? esc(a.reason) : '<span class="dash-missing">사유 미입력</span>');
+      return '<div class="dash-reason"><span class="dash-when">' + esc(dotDate(a.week)) + ' (' + a.weekNo + '주차)' +
+        (dcIsExcluded(state.data, a.week) !== null ? ' · 제외' : '') + '</span><span>' + why + '</span></div>';
+    }).join('') : '<p class="dash-empty">선택한 기간에 결석이 없어요</p>') + '</div></div>';
+    return html;
+  }
+
+  function nameButton(p, hot) {
+    return '<button type="button" class="dash-name' + (hot ? ' is-hot' : '') + '" data-act="who" data-id="' + esc(p.id) + '">' + esc(p.display) + '</button>';
+  }
+
+  function weekHeads(weeks) {
+    return weeks.map(function (w) {
+      var ex = dcIsExcluded(state.data, w) !== null;
+      return '<th class="' + (ex ? 'is-excluded' : '') + '">' + md(w) + (ex ? '<br><small>제외</small>' : '') + '</th>';
+    }).join('');
+  }
+
+  // ── 2. 반별 출석부 ──
+
+  function rosterHtml() {
+    var d = state.data;
+    var weeks = weeksNow();
+    var views = [{ id: 'all', label: '전체 (교사 현황과 모든 반)' }, { id: 'teachers', label: '교사별 출석 현황' }, { id: 'admin', label: '행정팀' }]
+      .concat(d.classes.filter(function (c) { return c.kind === '학생'; }).map(function (c) { return { id: c.key, label: c.key }; }));
+    if (!views.some(function (v) { return v.id === state.rosterView; })) state.rosterView = 'all';
+    var admin = !!state.reasons;
+    var html = '<div class="dash-controls"><p class="dash-note dash-legend">' +
+      '<span><span class="dash-badge is-o"></span>출석</span><span><span class="dash-badge is-x">결</span>결석</span>' +
+      '<span><span class="dash-badge is-pending">–</span>미입력</span>' +
+      (admin ? '<span><span class="dash-badge is-x has-reason">결</span>점은 사유 있음</span>' : '') +
+      '<span>이름이나 결석 칸을 누르면 출석 이력이 보여요. 빨간 이름은 ' + d.기준.장기결석 + '주 이상 연속 결석 중이에요.</span></p>' +
+      '<label class="dash-select-label">보기 <select class="dash-select" data-act="rosterView">' + views.map(function (v) {
+        return '<option value="' + esc(v.id) + '"' + (v.id === state.rosterView ? ' selected' : '') + '>' + esc(v.label) + '</option>';
+      }).join('') + '</select></label></div>';
+    html += detailHtml();
+    if (!weeks.length) return html + '<p class="dash-empty">선택한 기간에 기록된 주일이 없어요</p>';
+    var teacherOf = {};
+    d.classes.forEach(function (c) { teacherOf[c.key] = c.teacher; });
+    html += '<div class="dash-grid">' + rosterViewMemo(d, state.rosterView, weeks).map(function (card) {
+      var students = card.rows.filter(function (r) { return r.person.role === '학생'; }).length;
+      var note = card.id === 'teachers' ? '담임교사 ' + card.rows.length + '명의 주차별 출석입니다.'
+        : card.id === 'admin' ? '행정교사 ' + card.rows.length + '명의 주차별 출석입니다.'
+        : '담당 교사 ' + (teacherOf[card.id] || '없음') + ' / 학생 ' + students + '명';
+      var wide = card.id === 'teachers' || card.id === 'admin';
+      return '<div class="dash-card' + (wide ? ' is-wide' : '') + '"><h2>' + esc(card.title) + '</h2><p class="dash-note">' + esc(note) + '</p>' +
+        '<div class="dash-wrap"><table class="dash-table dash-roster"><thead><tr><th>이름</th><th>' + (card.withClass ? '담당 반' : '구분') + '</th>' +
+        weekHeads(weeks) + '<th>출석</th></tr></thead><tbody>' + card.rows.map(function (r) {
+          var p = r.person;
+          return '<tr class="' + (p.role === '학생' || card.withClass ? '' : 'is-teacher') + '"><td>' + nameButton(p, r.hot) + '</td><td>' +
+            esc(card.withClass ? p.cls : ROLE_LABELS[p.role]) + '</td>' + r.cells.map(function (c, i) {
+              var w = weeks[i];
+              var reason = admin && c.state === 'x' ? state.reasons[p.id + '_' + w] : '';
+              var tip = c.state === 'x' ? p.display + ' ' + dotDate(w) + ' 결석' + (admin ? ' · ' + (reason || '사유 미입력') : '') : '';
+              return '<td class="dash-cell' + (c.excluded ? ' is-excluded' : '') + '"' +
+                (c.state === 'x' ? ' data-act="who" data-id="' + esc(p.id) + '" title="' + esc(tip) + '"' : '') + '>' + cellHtml(c, !!reason) + '</td>';
+            }).join('') + '<td class="dash-cnt">' + countLabel(r.count) + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }).join('') + '</div>';
+    return html;
+  }
+
+  // ── 3. 개인별 출석률 ──
+
+  function ratesHtml() {
+    var d = state.data;
+    var weeks = weeksNow();
+    var months = dcMonths(weeks);
+    if (!RATE_ROLES.some(function (r) { return r.id === state.rateRole; })) state.rateRole = '학생';
+    var html = '<div class="dash-controls"><div class="dash-chips">' + RATE_ROLES.map(function (r) {
+      return '<button type="button" class="dash-chip" data-act="rateRole" data-role="' + esc(r.id) + '" aria-pressed="' + (r.id === state.rateRole) + '">' + esc(r.label) + '</button>';
+    }).join('') + '</div>';
+    if (state.rateRole === '학생') {
+      var options = [{ value: '', label: '전체' }];
+      [1, 2, 3].forEach(function (g) {
+        if (d.classes.some(function (c) { return c.kind === '학생' && c.grade === g; })) options.push({ value: g + '학년', label: g + '학년 전체' });
+      });
+      d.classes.forEach(function (c) { if (c.kind === '학생') options.push({ value: c.key, label: c.key }); });
+      html += '<label class="dash-select-label">반 <select class="dash-select" data-act="rateClass">' + options.map(function (o) {
+        return '<option value="' + esc(o.value) + '"' + (o.value === state.rateClass ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select></label>';
+    }
+    html += '<label class="dash-check"><input type="checkbox" data-act="inactive"' + (state.includeRemoved ? ' checked' : '') + '> 명단에서 뺀 사람 포함</label></div>';
+    html += detailHtml();
+    var longIds = dcLongAbsentIds(d);
+    var rows = dcRateTable(d, { role: state.rateRole, classKey: state.rateClass, months: months, includeRemoved: state.includeRemoved });
+    html += '<div class="dash-card"><h2>개인별 출석률</h2><p class="dash-note">출석 ÷ (출석 + 결석)입니다. 미입력과 집계 제외 주는 빼고 셉니다. 연간은 학년도 전체(' +
+      esc(dotDate(d.시작주일)) + '부터)이고, 달은 기간 줄에 걸친 달입니다.</p>';
+    if (!rows.length) return html + '<p class="dash-empty">해당하는 사람이 없어요</p></div>';
+    html += '<div class="dash-wrap"><table class="dash-table"><thead><tr><th>이름</th><th>반</th><th>연간</th>' +
+      months.map(function (m) { return '<th>' + Number(m.slice(5)) + '월</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) {
+        return '<tr><td>' + nameButton(r.person, !!longIds[r.person.id]) + (longIds[r.person.id] ? '<span class="dash-tag">장기결석</span>' : '') +
+          (dcIsRemoved_(d, r.person) ? '<span class="dash-tag">빠짐</span>' : '') +
+          '</td><td>' + esc(r.person.cls) + '</td><td class="dash-cnt">' + rateLabel(r.year) + '</td>' +
+          r.months.map(function (v) { return '<td>' + rateLabel(v) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div></div>';
+    return html;
+  }
+
+  // ── 4. 장기결석자 관리 ──
+
+  function absenceHtml() {
+    var d = state.data;
+    var g = state.absenceGrade;
+    var pick = function (list) { return list.filter(function (x) { return !g || x.grade === g; }); };
+    var streaks = dcStreaks(d);
+    var chips = [0, 1, 2, 3].map(function (n) {
+      var count = streaks.filter(function (x) { return !n || x.grade === n; }).length;
+      return '<button type="button" class="dash-chip" data-act="grade" data-grade="' + n + '" aria-pressed="' + (n === g) + '">' +
+        (n ? n + '학년' : '전체') + ' ' + count + '명</button>';
+    }).join('');
+    var table = function (heads, rows, hotCol) {
+      if (!rows.length) return '<p class="dash-empty">해당하는 학생이 없어요</p>';
+      return '<div class="dash-wrap"><table class="dash-table"><thead><tr>' + heads.map(function (h) { return '<th>' + h + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + rows.map(function (r) {
+          return '<tr' + (r.hot ? ' class="is-hot"' : '') + '>' + r.cells.map(function (c, i) {
+            return '<td' + (i === hotCol ? ' class="dash-streak"' : '') + '>' + c + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+    };
+    var html = '<div class="dash-chips dash-grade-chips">' + chips + '</div>' + detailHtml();
+    html += '<div class="dash-card"><h2>장기결석 (' + d.기준.장기결석 + '주 이상 연속 결석)</h2><p class="dash-note">기간 설정과 관계없이 가장 최근 주일(' +
+      esc(dotDate(d.최근주일)) + ')까지 연속으로 결석 중인 학생입니다. 집계 제외 주와 미입력 주는 건너뛰고, 예외인정은 출석으로 셉니다. 다시 출석하면 저절로 빠집니다. 주차는 학년도 첫 주일이 1주차입니다.</p>' +
+      table(['이름', '학년 반', '연속 결석', '결석 주차', '결석 기간', '마지막 출석'], pick(streaks).map(function (x) {
+        var cells = streakRow(x).map(esc);
+        cells[0] = nameButton(x.person, false);
+        return { hot: x.streak >= d.기준.장기결석 + 1, cells: cells };
+      }), 2) + '</div>';
+    html += '<div class="dash-card"><h2>새친구 등반 대상</h2><p class="dash-note">새친구반으로 ' + d.기준.등반 + '회 이상 출석한 학생입니다. 집계 제외 주의 출석은 세지 않습니다.</p>' +
+      table(['이름', '학년', '새친구반 출석'], pick(dcPromotions(d)).map(function (x) {
+        return { cells: [nameButton(x.person, false), x.grade ? x.grade + '학년' : '—', x.count + '회'] };
+      }), -1) + '</div>';
+    return html;
+  }
+
+  // ── 동작 ──
+
+  function openWho(id) {
+    state.who = id;
+    if (window.google && google.script && google.script.history) google.script.history.push({ who: id });
+    render();
+    var panel = app().querySelector('.dash-detail');
+    if (panel && panel.scrollIntoView) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  function onClick(event) {
+    var el = event.target.closest('[data-act]');
+    if (!el || !app().contains(el)) return;
+    var act = el.getAttribute('data-act');
+    if (act === 'retry' || act === 'refresh') { load(); return; }
+    if (act === 'logout') { logout(); return; }
+    if (act === 'tab') {
+      state.tab = el.getAttribute('data-tab');
+      state.who = null;
+      store.set(DASH_TAB_KEY, state.tab);
+    } else if (act === 'quick') {
+      state.sel = { quick: el.getAttribute('data-quick'), start: '', end: '' };
+    } else if (act === 'rateRole') {
+      state.rateRole = el.getAttribute('data-role');
+      store.set(DASH_ROLE_KEY, state.rateRole);
+    } else if (act === 'grade') {
+      state.absenceGrade = Number(el.getAttribute('data-grade'));
+    } else if (act === 'who') {
+      openWho(el.getAttribute('data-id'));
+      return;
+    } else if (act === 'close') {
+      state.who = null;
+    } else {
+      return;
+    }
+    render();
+  }
+
+  function onChange(event) {
+    var el = event.target;
+    var act = el.getAttribute && el.getAttribute('data-act');
+    if (act === 'group') state.group = el.value;
+    else if (act === 'rosterView') { state.rosterView = el.value; store.set(DASH_VIEW_KEY, el.value); }
+    else if (act === 'rateClass') state.rateClass = el.value;
+    else if (act === 'inactive') state.includeRemoved = el.checked;
+    else if (act === 'start' || act === 'end') {
+      if (!el.value || (el.validity && !el.validity.valid)) return;
+      var r = dcRange(state.data, state.sel).weeks;
+      var sel = { quick: null, start: state.sel.quick ? (r[0] || '') : state.sel.start, end: state.sel.quick ? (r[r.length - 1] || '') : state.sel.end };
+      sel[act] = el.value;
+      state.sel = sel;
+    } else return;
+    render();
+  }
+
+  function start() {
+    state = newState();
+    var root = app();
+    root.addEventListener('click', onClick);
+    root.addEventListener('change', onChange);
+    root.addEventListener('submit', onSubmit);
+    if (window.google && google.script && google.script.history) {
+      google.script.history.setChangeHandler(function (e) {
+        state.who = e.state && e.state.who ? e.state.who : null;
+        render();
+      });
+    }
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () { if (state.data && state.tab === 'trend') drawChart(); }, 150);
+    });
+    load();
+  }
+
+  return { start: start };
+})();
+</script>
+
+  <script>
+// 관리자 화면(?page=admin): 명단 / 예외인정 / 예외주차 / 명단 교체 (설계 문서 5.2)
+// 위쪽은 화면 상태를 다루는 순수 함수(테스트 대상), 아래 AdminView가 화면을 그리고 버튼을 받는다.
+
+var ADMIN_TABS = [
+  { id: 'roster', label: '명단' },
+  { id: 'exceptions', label: '예외인정' },
+  { id: 'excluded', label: '예외주차' },
+  { id: 'grades', label: '출석 그룹' },
+  { id: 'replace', label: '명단 교체' },
+];
+var ADMIN_TAB_KEY = 'admin.tab';
+var ADMIN_EXCEPTION_MAX = 2;
+var ADMIN_KINDS = ['학생', '담임교사', '행정교사'];
+var ADMIN_TEACHER = '담임교사';
+var ADMIN_GRADES = ['1학년', '2학년', '3학년'];
+var GRADE_METHODS = [
+  { value: 'ratio', label: '비율로 나누기 (출석률 순으로 20%씩)' },
+  { value: 'score', label: '점수로 끊기 (A 90% · B 75% · C 50% · D 25% 이상)' },
+];
+var GRADE_MIN_WEEKS = 8;
+
+// 내려받을 파일 이름: "2026 출석 그룹 (10월 18일까지).xlsx"
+function gradeFileName(data, ext) {
+  return data.학년도 + ' 출석 그룹 (' + formatShortDate(data.최근주일) + '까지).' + ext;
+}
+
+// 엑셀 도구를 못 불러올 때 쓰는 CSV. 엑셀이 한글을 읽도록 맨 앞에 BOM을 붙인다.
+function gradeCsv(aoa) {
+  return '\ufeff' + aoa.map(function (row) {
+    return row.map(function (cell) {
+      var text = String(cell);
+      return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    }).join(',');
+  }).join('\r\n') + '\r\n';
+}
+
+// 열람용 비밀번호로는 관리자 화면에 들어오지 못한다(서버도 막는다).
+function canUseAdminScreen() {
+  return !!adminKey.get() && adminKey.role() === 'admin';
+}
+
+function isReloginError(err) {
+  return !!err && err.message === RELOGIN_MESSAGE;
+}
+
+// 입력한 이름의 앞뒤 공백을 지우고 안쪽 공백은 하나로 줄인다 (서버 cleanName_과 같은 규칙).
+function adminCleanName(text) {
+  return String(text || '').replace(/\s+/g, ' ').trim();
+}
+
+// 그 반의 지금 사람(뺀 사람 제외): 담임교사 → 장기결석 아닌 사람 이름순 → 장기결석
+function peopleOfClass(adminData, classKey) {
+  var list = adminData.people.filter(function (p) { return p.반 === classKey && !p.뺀주일; });
+  var rank = function (p) {
+    if (p.구분 === ADMIN_TEACHER) return 0;
+    return p.장기결석 ? 2 : 1;
+  };
+  return list.sort(function (a, b) {
+    return rank(a) - rank(b) || (a.이름 < b.이름 ? -1 : (a.이름 > b.이름 ? 1 : 0)) || (a.학생ID < b.학생ID ? -1 : 1);
+  });
+}
+
+// 명단에서 뺀 사람: 뺀 주일이 최근인 사람부터
+function removedPeople(adminData) {
+  return adminData.people.filter(function (p) { return !!p.뺀주일; }).sort(function (a, b) {
+    return a.뺀주일 < b.뺀주일 ? 1 : (a.뺀주일 > b.뺀주일 ? -1 : 0);
+  });
+}
+
+function moveConfirm(p, toClass, dateKey) {
+  return p.표시이름 + '을 ' + formatShortDate(dateKey) + ' 주일부터 ' + toClass + '(으)로 옮길까요?';
+}
+
+function exceptionConfirm(row) {
+  return row.표시이름 + ' ' + formatShortDate(row.날짜) + ' 결석을 출석으로 인정할까요? (인정 ' + (row.count + 1) + '/' + ADMIN_EXCEPTION_MAX + ')';
+}
+
+// data = getExceptionData 결과. classKey가 빈 값이면 모든 반.
+// done: 인정한 결석, todo: 결석(기본은 사유 있는 것만). 줄마다 count(그 사람 인정 수)와 canApprove.
+function exceptionRows(data, classKey, withEmpty) {
+  var withCount = function (item) {
+    var count = data.counts[item.학생ID] || 0;
+    return Object.assign({}, item, { count: count, canApprove: count < ADMIN_EXCEPTION_MAX });
+  };
+  var inClass = data.items.filter(function (i) { return !classKey || i.반 === classKey; });
+  return {
+    done: inClass.filter(function (i) { return i.예외; }).map(withCount),
+    todo: inClass.filter(function (i) { return !i.예외 && (withEmpty || !!i.사유); }).map(withCount),
+  };
+}
+
+// 입력칸이 있는 화면 안 대화상자. 확인이면 { 칸이름: 값 }, 취소면 null로 끝난다.
+// fieldsHtml 안의 [data-field] 요소 값을 모으고, required인 칸이 비었으면 보내지 않는다.
+function formDialog(message, fieldsHtml, okLabel) {
+  var box = document.getElementById('dialog');
+  box.onclick = null;
+  box.innerHTML = '<form class="dialog" role="dialog" aria-modal="true"><p>' + esc(message) + '</p>' + fieldsHtml +
+    '<div class="dialog-actions">' +
+    '<button type="button" class="btn" data-act="cancel">취소</button>' +
+    '<button type="submit" class="btn btn-primary">' + esc(okLabel) + '</button>' +
+    '</div></form>';
+  box.hidden = false;
+  var first = box.querySelector('[data-field]');
+  if (first) first.focus();
+  return new Promise(function (resolve) {
+    var done = function (value) {
+      box.hidden = true;
+      resolve(value);
+    };
+    box.querySelector('form').onsubmit = function (event) {
+      event.preventDefault();
+      var values = {};
+      var empty = null;
+      Array.prototype.forEach.call(box.querySelectorAll('[data-field]'), function (el) {
+        values[el.getAttribute('data-field')] = el.value;
+        if (!el.value.trim() && el.hasAttribute('required') && !empty) empty = el;
+      });
+      if (empty) { empty.focus(); return; }
+      done(values);
+    };
+    box.querySelector('[data-act="cancel"]').onclick = function () { done(null); };
+  });
+}
+
+function optionsHtml(list, selected) {
+  return list.map(function (item) {
+    return '<option value="' + esc(item.value) + '"' + (item.value === selected ? ' selected' : '') + '>' + esc(item.label) + '</option>';
+  }).join('');
+}
+
+// 학년도 안의 지난(또는 이번) 주일, 최근 것부터
+function sundayOptions(data) {
+  return data.sundays.slice().reverse().map(function (d) { return { value: d, label: formatSundayLabel(d) }; });
+}
+
+function sundayField(data) {
+  return '<select class="dialog-input" data-field="date" aria-label="적용 주일">' +
+    optionsHtml(sundayOptions(data), data.sundays.indexOf(data.defaultSunday) < 0 ? data.sundays[0] : data.defaultSunday) + '</select>';
+}
+
+// ── 명단 교체 ──
+var XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+var ADMIN_ROSTER_HEADERS = ['구분', '이름', '학년', '반', '담당교사'];
+var ADMIN_ROSTER_SHEET = '출석명단';
+
+function rosterCell(value) {
+  return String(value === null || value === undefined ? '' : value).trim();
+}
+
+// header = 열 이름 줄, body = 나머지 줄, firstRow = body 첫 줄의 줄 번호.
+// 열 이름에 있는 칸만 담아서, 빠진 열은 서버가 "열 이름이 달라요"로 알려 준다.
+function rosterRows(header, body, firstRow) {
+  var names = header.map(rosterCell);
+  var out = [];
+  body.forEach(function (line, i) {
+    var cells = (line || []).map(rosterCell);
+    if (cells.every(function (c) { return c === ''; })) return;
+    var row = {};
+    ADMIN_ROSTER_HEADERS.forEach(function (h) {
+      var at = names.indexOf(h);
+      if (at >= 0) row[h] = cells[at] || '';
+    });
+    // 엑셀에서 학년을 숫자(1, 2, 3)로 적은 경우
+    if (/^[123]$/.test(row.학년)) row.학년 += '학년';
+    row._row = firstRow + i;
+    out.push(row);
+  });
+  return out;
+}
+
+// aoa = SheetJS sheet_to_json(ws, { header: 1, raw: false, defval: '' })의 2차원 배열. 1행은 열 이름.
+function rowsFromSheet(aoa) {
+  if (!aoa || !aoa.length) return [];
+  return rosterRows(aoa[0], aoa.slice(1), 2);
+}
+
+// 엑셀에서 복사해 붙여 넣은 글자(탭과 줄바꿈). 첫 줄이 "구분"으로 시작하면 열 이름 줄로 본다.
+// 열 이름 줄이 없으면 열 순서를 구분, 이름, 학년, 반, 담당교사로 보고, 줄 번호는 붙여 넣은 줄 순서다.
+function rowsFromPaste(text) {
+  var lines = String(text || '').split(/\r?\n/).map(function (line) { return line.split('\t'); });
+  if (rosterCell(lines[0][0]) === '구분') return rosterRows(lines[0], lines.slice(1), 2);
+  return rosterRows(ADMIN_ROSTER_HEADERS, lines, 1);
+}
+
+// 새 파일을 고르거나 읽기에 실패하면 앞 파일의 명단과 미리 확인을 지워 [교체하기]가 꺼지게 한다.
+function clearedRosterRead(state) {
+  return Object.assign({}, state, { source: '', rows: null, preview: null });
+}
+
+function rosterCountsText(counts) {
+  return '학생 ' + counts.학생 + '명, 행정교사 ' + counts.행정교사 + '명, 담임교사 ' + counts.담임교사 + '명, 반 ' + counts.반 + '개';
+}
+
+function replaceConfirm(currentYear, settings, counts) {
+  return '지금 파일을 "' + currentYear + ' 출석부(보관)"으로 복사해 둔 뒤, 학생·반·출석·변경이력·집계 제외 주를 모두 비우고 새 명단(' +
+    rosterCountsText(counts) + ')을 넣어요. ' + settings.학년도 + '학년도는 ' + formatShortDate(settings.시작주일) + ' 주일부터예요. 바꿀까요?';
+}
+
+var AdminView = (function () {
+  var data = null;
+  var exc = null;
+  var tab = 'roster';
+  var classKey = '';
+  var excClass = '';
+  var withEmpty = false;
+  var bound = false;
+  var busy = false;
+  // 명단 교체 탭: 학년도·시작주일, 읽은 줄, 미리 확인 결과, 붙여넣기 칸을 보일지, 보관 파일 주소
+  var rep = { year: null, start: '', source: '', rows: null, preview: null, paste: false, pasteText: '', archiveUrl: '' };
+  var previewSeq = 0;
+  // 출석 그룹 탭: 대시보드 데이터(올해 전체), 그룹 방식, 최소 기록 주
+  var grd = { data: null, method: 'ratio', minWeeks: GRADE_MIN_WEEKS, loading: false };
+
+  function app() { return document.getElementById('app'); }
+
+  function start() {
+    var savedTab = store.get(ADMIN_TAB_KEY);
+    if (ADMIN_TABS.some(function (t) { return t.id === savedTab; })) tab = savedTab;
+    if (!bound) {
+      bound = true;
+      app().addEventListener('click', onClick);
+      app().addEventListener('change', onChange);
+      app().addEventListener('submit', onSubmit);
+    }
+    if (!canUseAdminScreen()) { renderLogin(''); return; }
+    reload();
+  }
+
+  function fail(err) {
+    if (isReloginError(err)) {
+      adminKey.clear();
+      data = null;
+      exc = null;
+      renderLogin('로그인이 끝났어요. 다시 비밀번호를 넣어 주세요.');
+      return;
+    }
+    showError(err.message);
+  }
+
+  function renderLogin(message) {
+    app().innerHTML = '<h1>관리자 화면</h1>' +
+      '<form class="admin-login" data-form="login">' +
+      '<p class="lead">관리자 비밀번호를 넣어 주세요</p>' +
+      (message ? '<p class="notice">' + esc(message) + '</p>' : '') +
+      '<input class="dialog-input" type="password" autocomplete="current-password" aria-label="관리자 비밀번호">' +
+      '<button type="submit" class="btn btn-primary btn-block admin-gap">확인</button></form>' +
+      links();
+    var input = app().querySelector('input');
+    if (input) input.focus();
+  }
+
+  function links() {
+    return '<p class="link-row"><a class="link" href="' + esc(pageUrl('dashboard')) + '">대시보드로</a></p>' +
+      '<p class="link-row"><a class="link" href="' + esc(pageUrl('attendance')) + '">출석 입력으로</a></p>';
+  }
+
+  function login(form) {
+    var password = form.querySelector('input').value;
+    if (!password) return;
+    hideError();
+    callServer('adminLogin', password).then(function (result) {
+      if (result.role !== 'admin') {
+        renderLogin('관리자 화면은 관리자 비밀번호로만 들어갈 수 있어요.');
+        return;
+      }
+      adminKey.set(result.token, result.role);
+      reload();
+    }, function (err) { showError(err.message); });
+  }
+
+  function reload() {
+    var token = adminKey.get();
+    if (!token) { renderLogin(''); return Promise.resolve(); }
+    if (!data) app().innerHTML = '<h1>관리자 화면</h1><p class="loading">불러오는 중이에요</p>';
+    var jobs = [callServer('getAdminData', token)];
+    if (tab === 'exceptions') jobs.push(callServer('getExceptionData', token));
+    if (tab === 'grades' && !grd.loading) loadGrades();
+    return Promise.all(jobs).then(function (results) {
+      data = results[0];
+      if (results[1]) exc = results[1];
+      if (classKey && !data.classes.some(function (c) { return c.반 === classKey; })) classKey = '';
+      if (!classKey && data.classes.length) classKey = data.classes[0].반;
+      render();
+    }, fail);
+  }
+
+  // 쓰기 하나: 서버 호출 → 완료 표시 → 다시 불러오기. 성공하면 서버 결과로, 실패하면 빈 값으로 끝난다.
+  function write(name, args, message) {
+    if (busy) return Promise.resolve();
+    busy = true;
+    hideError();
+    var token = adminKey.get();
+    return callServer.apply(null, [name, token].concat(args)).then(function (result) {
+      busy = false;
+      showSaved(message || '바꿨어요');
+      return reload().then(function () { return result; });
+    }, function (err) {
+      busy = false;
+      fail(err);
+    });
+  }
+
+  // ── 그리기 ──
+
+  function render() {
+    var html = '<h1>관리자 화면</h1>' +
+      '<div class="admin-tabs" role="tablist">' + ADMIN_TABS.map(function (t) {
+        return '<button type="button" class="btn admin-tab" role="tab" data-act="tab" data-id="' + t.id + '" aria-selected="' + (t.id === tab) + '">' + esc(t.label) + '</button>';
+      }).join('') + '</div>';
+    if (tab === 'roster') html += rosterHtml();
+    else if (tab === 'exceptions') html += exceptionsHtml();
+    else if (tab === 'excluded') html += excludedHtml();
+    else if (tab === 'grades') html += gradesHtml();
+    else html += replaceHtml();
+    html += links();
+    app().innerHTML = html;
+  }
+
+  function classSelect(act, selected, allLabel) {
+    var items = (allLabel ? [{ value: '', label: allLabel }] : []).concat(data.classes.map(function (c) {
+      return { value: c.반, label: c.반 + (c.담당교사 ? ' · ' + c.담당교사 : '') };
+    }));
+    return '<select class="dialog-input admin-select" data-act="' + act + '" aria-label="반 고르기">' + optionsHtml(items, selected) + '</select>';
+  }
+
+  function rosterHtml() {
+    var people = peopleOfClass(data, classKey);
+    var removed = removedPeople(data);
+    var html = classSelect('pick-class', classKey) +
+      '<button type="button" class="btn btn-block admin-gap" data-act="add">+ 추가</button>';
+    html += people.length ? '<ul class="admin-list">' + people.map(function (p) {
+      return '<li class="admin-item"><div class="admin-name"><b>' + esc(p.표시이름) + '</b> <span class="admin-tag">' +
+        esc(p.구분 === ADMIN_TEACHER ? '담임' : p.구분) + '</span>' +
+        (p.장기결석 ? ' <span class="admin-tag admin-tag-warn">장기결석</span>' : '') + '</div>' +
+        '<div class="admin-actions">' +
+        '<button type="button" class="btn" data-act="move" data-id="' + esc(p.학생ID) + '">반 이동</button>' +
+        '<button type="button" class="btn" data-act="rename" data-id="' + esc(p.학생ID) + '">이름 고치기</button>' +
+        '<button type="button" class="btn" data-act="remove" data-id="' + esc(p.학생ID) + '">빼기</button>' +
+        '</div></li>';
+    }).join('') + '</ul>' : '<p class="empty">이 반에 사람이 없어요</p>';
+    html += '<h2 class="admin-h2">명단에서 뺀 사람</h2>';
+    html += removed.length ? '<ul class="admin-list">' + removed.map(function (p) {
+      return '<li class="admin-item"><div class="admin-name"><b>' + esc(p.표시이름) + '</b> <span class="admin-tag">' + esc(p.반) +
+        '</span><div class="admin-sub">' + esc(formatShortDate(p.뺀주일)) + ' 주일부터 뺌</div></div>' +
+        '<div class="admin-actions"><button type="button" class="btn" data-act="restore" data-id="' + esc(p.학생ID) + '">다시 넣기</button></div></li>';
+    }).join('') + '</ul>' : '<p class="empty">없어요</p>';
+    return html;
+  }
+
+  function exceptionLine(r, done) {
+    var button = done
+      ? '<button type="button" class="btn" data-act="cancel-exc" data-id="' + esc(r.학생ID) + '" data-date="' + esc(r.날짜) + '">취소</button>'
+      : '<button type="button" class="btn btn-primary" data-act="approve" data-id="' + esc(r.학생ID) + '" data-date="' + esc(r.날짜) + '"' +
+        (r.canApprove ? '' : ' disabled') + '>인정</button>';
+    return '<li class="admin-item"><div class="admin-name"><b>' + esc(r.표시이름) + '</b> <span class="admin-tag">' + esc(r.반) + '</span>' +
+      '<div class="admin-sub">' + esc(formatShortDate(r.날짜)) + (r.사유 ? ' · ' + esc(r.사유) : ' · 사유 없음') +
+      ' · 인정 ' + r.count + '/' + ADMIN_EXCEPTION_MAX + '</div></div>' +
+      '<div class="admin-actions">' + button + '</div></li>';
+  }
+
+  function exceptionsHtml() {
+    if (!exc) return '<p class="loading">불러오는 중이에요</p>';
+    var rows = exceptionRows(exc, excClass, withEmpty);
+    var html = classSelect('pick-exc-class', excClass, '모든 반') +
+      '<label class="admin-check"><input type="checkbox" data-act="toggle-empty"' + (withEmpty ? ' checked' : '') + '> 사유 없는 결석도 보기</label>';
+    html += '<h2 class="admin-h2">인정한 결석</h2>';
+    html += rows.done.length ? '<ul class="admin-list">' + rows.done.map(function (r) { return exceptionLine(r, true); }).join('') + '</ul>' : '<p class="empty">없어요</p>';
+    html += '<h2 class="admin-h2">결석</h2>';
+    html += rows.todo.length ? '<ul class="admin-list">' + rows.todo.map(function (r) { return exceptionLine(r, false); }).join('') + '</ul>' : '<p class="empty">없어요</p>';
+    return html;
+  }
+
+  // 앞으로 올 주일(미리 넣기)을 먼저, 그다음 지난 주일
+  function excludedDateOptions() {
+    var future = data.upcomingSundays.map(function (d) { return { value: d, label: formatSundayLabel(d) + ' · 앞으로' }; });
+    return future.concat(sundayOptions(data));
+  }
+
+  function excludedHtml() {
+    var list = data.excluded.slice().sort(function (a, b) { return a.날짜 < b.날짜 ? 1 : (a.날짜 > b.날짜 ? -1 : 0); });
+    var html = list.length ? '<ul class="admin-list">' + list.map(function (e) {
+      return '<li class="admin-item"><div class="admin-name"><b>' + esc(formatSundayLabel(e.날짜)) + '</b>' +
+        '<div class="admin-sub">' + esc(e.사유 || '사유 없음') + '</div></div>' +
+        '<div class="admin-actions"><button type="button" class="btn" data-act="del-excluded" data-date="' + esc(e.날짜) + '">지우기</button></div></li>';
+    }).join('') + '</ul>' : '<p class="empty">집계에서 뺀 주일이 없어요</p>';
+    html += '<h2 class="admin-h2">집계 제외 주 추가</h2>' +
+      '<form data-form="excluded">' +
+      '<select class="dialog-input" data-field="date" aria-label="주일">' + optionsHtml(excludedDateOptions(), data.defaultSunday) + '</select>' +
+      '<input class="dialog-input" type="text" maxlength="40" data-field="reason" placeholder="사유 (예: 수련회)" aria-label="사유">' +
+      '<button type="submit" class="btn btn-primary btn-block admin-gap">추가</button></form>';
+    return html;
+  }
+
+  function gradesHtml() {
+    var html = '<p class="lead">올해 출석률로 학생을 A~E 그룹으로 나눠 엑셀로 내려받아요. 반 배정할 때 쓰세요.</p>';
+    if (!grd.data) return html + '<p class="loading">불러오는 중이에요</p>';
+    var rows = dcGradeRows(grd.data, { method: grd.method, minWeeks: grd.minWeeks });
+    var counts = dcGradeCounts(rows);
+    html += '<label class="admin-label">나누는 방식<select class="dialog-input" data-act="grade-method">' + optionsHtml(GRADE_METHODS, grd.method) + '</select></label>' +
+      '<label class="admin-label">기록이 적은 학생은 그룹 대신 \'기록 적음\'<select class="dialog-input" data-act="grade-min">' +
+      optionsHtml([0, 4, 8, 12].map(function (n) { return { value: String(n), label: n ? '출석+결석이 ' + n + '주 미만이면' : '모두 그룹에 넣기' }; }), String(grd.minWeeks)) + '</select></label>' +
+      '<h2 class="admin-h2">학생 ' + rows.length + '명 · ' + esc(formatShortDate(grd.data.최근주일)) + ' 주일까지</h2>' +
+      '<div class="grade-counts">' + Object.keys(counts).map(function (g) {
+        return '<div class="grade-count"><b>' + esc(g) + '</b><span>' + counts[g] + '명</span></div>';
+      }).join('') + '</div>' +
+      '<button type="button" class="btn btn-primary btn-block admin-gap" data-act="grade-download"' + (rows.length ? '' : ' disabled') + '>엑셀로 내려받기</button>' +
+      '<p class="admin-sub admin-gap">출석률 = 출석 ÷ (출석 + 결석). 미입력 주와 집계 제외 주는 빼고, 예외인정은 출석으로 세요. 명단 교체를 하면 출석 기록이 비워지니 그 전에 내려받아 두세요.</p>';
+    return html;
+  }
+
+  function loadGrades() {
+    grd.loading = true;
+    callServer('getDashboardData', adminKey.get()).then(function (result) {
+      grd.loading = false;
+      grd.data = result;
+      if (tab === 'grades') render();
+    }, function (err) { grd.loading = false; fail(err); });
+  }
+
+  // 엑셀 파일로 내려받는다. 엑셀 도구를 못 불러오면 CSV로 내려받는다(엑셀에서 열린다).
+  function downloadGrades() {
+    var aoa = dcGradeSheet(dcGradeRows(grd.data, { method: grd.method, minWeeks: grd.minWeeks }));
+    loadXlsx().then(function (XLSX) {
+      var book = XLSX.utils.book_new();
+      var sheet = XLSX.utils.aoa_to_sheet(aoa);
+      sheet['!cols'] = [{ wch: 12 }, { wch: 7 }, { wch: 12 }, { wch: 6 }, { wch: 6 }, { wch: 10 }, { wch: 9 }];
+      XLSX.utils.book_append_sheet(book, sheet, '출석 그룹');
+      XLSX.writeFile(book, gradeFileName(grd.data, 'xlsx'));
+    }, function () {
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([gradeCsv(aoa)], { type: 'text/csv;charset=utf-8' }));
+      link.download = gradeFileName(grd.data, 'csv');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    });
+  }
+
+  function replaceHtml() {
+    if (rep.year === null) rep.year = String(Number(data.학년도) + 1);
+    var html = '<p class="lead">새 학년 명단 엑셀 파일로 바꿔요. 지금 파일은 보관 파일로 복사해 두어요.</p>' +
+      '<label class="admin-label">학년도<input class="dialog-input" type="text" inputmode="numeric" maxlength="4" data-act="rep-year" value="' + esc(rep.year) + '"></label>' +
+      '<label class="admin-label">시작주일<input class="dialog-input" type="date" data-act="rep-start" value="' + esc(rep.start) + '"></label>';
+    if (rep.paste) {
+      html += '<p class="notice admin-gap">엑셀 파일을 읽는 도구를 불러오지 못했어요. 엑셀에서 A~E열(구분, 이름, 학년, 반, 담당교사)을 복사해 아래에 붙여 넣어 주세요.</p>' +
+        '<textarea class="dialog-input admin-paste" data-field="paste" aria-label="명단 붙여 넣기">' + esc(rep.pasteText) + '</textarea>' +
+        '<button type="button" class="btn btn-block admin-gap" data-act="rep-paste">확인</button>';
+    } else {
+      html += '<label class="admin-label">명단 엑셀 파일 (.xlsx)<input class="dialog-input admin-file" type="file" accept=".xlsx" data-act="rep-file"></label>';
+    }
+    if (rep.rows && !rep.preview) html += '<p class="loading">확인하는 중이에요</p>';
+    if (rep.preview) {
+      html += '<h2 class="admin-h2">미리 확인' + (rep.source ? ' · ' + esc(rep.source) : '') + '</h2>';
+      if (!rep.preview.errors.length) html += '<p class="admin-count">' + esc(rosterCountsText(rep.preview.counts)) + '</p>';
+      else {
+        html += '<p class="notice">고칠 곳이 ' + rep.preview.errors.length + '개 있어요. 고친 뒤 다시 확인해 주세요.</p>' +
+          '<ul class="admin-errors">' + rep.preview.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>';
+      }
+    }
+    var ready = !!rep.preview && !rep.preview.errors.length;
+    html += '<button type="button" class="btn btn-primary btn-block admin-gap" data-act="rep-replace"' + (ready ? '' : ' disabled') + '>교체하기</button>';
+    if (rep.archiveUrl) {
+      html += '<p class="link-row"><a class="link" href="' + esc(rep.archiveUrl) + '" target="_blank" rel="noopener">지난 명단 보관 파일 열기</a></p>';
+    }
+    return html;
+  }
+
+  // ── 버튼 ──
+
+  function findPerson(id) {
+    return data.people.find(function (p) { return p.학생ID === id; });
+  }
+
+  function onChange(event) {
+    var act = event.target.getAttribute('data-act');
+    if (act === 'pick-class') { classKey = event.target.value; render(); }
+    else if (act === 'pick-exc-class') { excClass = event.target.value; render(); }
+    else if (act === 'toggle-empty') { withEmpty = event.target.checked; render(); }
+    else if (act === 'grade-method') { grd.method = event.target.value; render(); }
+    else if (act === 'grade-min') { grd.minWeeks = Number(event.target.value); render(); }
+    else if (act === 'rep-year') { rep.year = event.target.value.trim(); repPreview(); }
+    else if (act === 'rep-start') { rep.start = event.target.value; repPreview(); }
+    else if (act === 'rep-file') readFile(event.target.files && event.target.files[0]);
+  }
+
+  function onSubmit(event) {
+    var form = event.target;
+    var kind = form.getAttribute('data-form');
+    if (!kind) return;
+    event.preventDefault();
+    if (kind === 'login') login(form);
+    else if (kind === 'excluded') addExcluded(form);
+  }
+
+  function onClick(event) {
+    var el = event.target.closest ? event.target.closest('button[data-act]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    var id = el.getAttribute('data-id');
+    var date = el.getAttribute('data-date');
+    if (act === 'tab') switchTab(id);
+    else if (act === 'add') addPerson();
+    else if (act === 'move') movePerson(findPerson(id));
+    else if (act === 'rename') renamePerson(findPerson(id));
+    else if (act === 'remove') removePerson(findPerson(id));
+    else if (act === 'restore') restorePerson(findPerson(id));
+    else if (act === 'approve') setException(id, date, true);
+    else if (act === 'cancel-exc') setException(id, date, false);
+    else if (act === 'del-excluded') delExcluded(date);
+    else if (act === 'rep-paste') readPaste();
+    else if (act === 'grade-download') downloadGrades();
+    else if (act === 'rep-replace') replaceRoster();
+  }
+
+  function switchTab(id) {
+    tab = id;
+    store.set(ADMIN_TAB_KEY, id);
+    hideError();
+    if (id === 'exceptions') reload();
+    else {
+      render();
+      if (id === 'grades' && !grd.loading) loadGrades();
+    }
+  }
+
+  function addPerson() {
+    var cls = data.classes.find(function (c) { return c.반 === classKey; });
+    var needGrade = !!cls && cls.학년 === '';
+    var defaultKind = cls && cls.구분 === '행정교사' ? '행정교사' : '학생';
+    var fields = '<select class="dialog-input" data-field="kind" aria-label="구분">' +
+      optionsHtml(ADMIN_KINDS.map(function (k) { return { value: k, label: k }; }), defaultKind) + '</select>' +
+      '<input class="dialog-input" type="text" maxlength="20" data-field="name" required autocomplete="off" aria-label="이름" placeholder="이름">' +
+      (needGrade ? '<select class="dialog-input" data-field="grade" aria-label="학년"><option value="">학년 (학생만)</option>' +
+        optionsHtml(ADMIN_GRADES.map(function (g) { return { value: g, label: g }; }), '') + '</select>' : '') +
+      sundayField(data);
+    formDialog(classKey + '에 사람 추가', fields, '다음').then(function (v) {
+      if (!v) return;
+      var name = adminCleanName(v.name);
+      var text = name + ' (' + v.kind + ')을 ' + classKey + ' 명단에 넣을까요? (' + formatShortDate(v.date) + ' 주일부터)';
+      confirmDialog(text, '넣기', '취소').then(function (ok) {
+        if (ok) write('adminAddPerson', [{ 구분: v.kind, 이름: name, 학년: v.grade || '', 반: classKey }, v.date]);
+      });
+    });
+  }
+
+  function movePerson(p) {
+    if (!p) return;
+    var items = data.classes.filter(function (c) { return c.반 !== p.반; }).map(function (c) { return { value: c.반, label: c.반 }; });
+    var fields = '<select class="dialog-input" data-field="to" aria-label="옮길 반">' + optionsHtml(items, '') + '</select>' + sundayField(data);
+    formDialog(p.표시이름 + ' 반 이동', fields, '다음').then(function (v) {
+      if (!v) return;
+      confirmDialog(moveConfirm(p, v.to, v.date), '옮기기', '취소').then(function (ok) {
+        if (ok) write('adminMovePerson', [p.학생ID, v.to, v.date]);
+      });
+    });
+  }
+
+  function renamePerson(p) {
+    if (!p) return;
+    var field = '<input class="dialog-input" type="text" maxlength="20" data-field="name" required autocomplete="off" aria-label="새 이름" value="' + esc(p.이름) + '">';
+    formDialog(p.표시이름 + ' 이름 고치기', field, '다음').then(function (v) {
+      if (!v) return;
+      var name = adminCleanName(v.name);
+      if (name === p.이름) return;
+      confirmDialog(p.이름 + '의 이름을 ' + name + '(으)로 고칠까요?', '고치기', '취소').then(function (ok) {
+        if (ok) write('adminRenamePerson', [p.학생ID, name]);
+      });
+    });
+  }
+
+  function removePerson(p) {
+    if (!p) return;
+    formDialog(p.표시이름 + '을 명단에서 빼요', sundayField(data), '다음').then(function (v) {
+      if (!v) return;
+      confirmDialog(p.표시이름 + '을 ' + formatShortDate(v.date) + ' 주일부터 명단에서 뺄까요?', '빼기', '취소').then(function (ok) {
+        if (ok) write('adminRemovePerson', [p.학생ID, v.date]);
+      });
+    });
+  }
+
+  function restorePerson(p) {
+    if (!p) return;
+    formDialog(p.표시이름 + '을 다시 넣어요', sundayField(data), '다음').then(function (v) {
+      if (!v) return;
+      confirmDialog(p.표시이름 + '을 ' + formatShortDate(v.date) + ' 주일부터 ' + p.반 + ' 명단에 다시 넣을까요?', '넣기', '취소').then(function (ok) {
+        if (ok) write('adminRestorePerson', [p.학생ID, v.date]);
+      });
+    });
+  }
+
+  function setException(id, date, on) {
+    var rows = exceptionRows(exc, '', true);
+    var found = (on ? rows.todo : rows.done).find(function (r) { return r.학생ID === id && r.날짜 === date; });
+    if (!found) return;
+    var text = on ? exceptionConfirm(found) : found.표시이름 + ' ' + formatShortDate(found.날짜) + ' 결석 인정을 취소할까요?';
+    confirmDialog(text, on ? '인정' : '인정 취소', '닫기').then(function (ok) {
+      if (ok) write('setException', [id, date, on]);
+    });
+  }
+
+  function addExcluded(form) {
+    var date = form.querySelector('[data-field="date"]').value;
+    var reason = form.querySelector('[data-field="reason"]').value.trim();
+    confirmDialog(formatSundayLabel(date) + '을 집계 제외 주로 넣을까요?' + (reason ? ' (' + reason + ')' : ''), '넣기', '취소').then(function (ok) {
+      if (ok) write('addExcludedWeek', [date, reason]);
+    });
+  }
+
+  function delExcluded(date) {
+    confirmDialog(formatSundayLabel(date) + ' 집계 제외를 지울까요?', '지우기', '취소').then(function (ok) {
+      if (ok) write('removeExcludedWeek', [date]);
+    });
+  }
+
+  // ── 명단 교체 ──
+
+  function repSettings() {
+    return { 학년도: rep.year, 시작주일: rep.start };
+  }
+
+  // SheetJS는 처음 한 번만 불러온다.
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    return loadScript(XLSX_URL).then(function () {
+      if (!window.XLSX) throw new Error('불러오지 못했어요');
+      return window.XLSX;
+    });
+  }
+
+  // 앞 파일의 명단을 지우고, 늦게 올 미리 확인 답도 버린다.
+  function clearRead() {
+    rep = clearedRosterRead(rep);
+    previewSeq += 1;
+    render();
+  }
+
+  // 고르는 순간 앞 파일의 명단을 지운다. 도구를 못 불러오면 붙여넣기 칸으로 바꾼다.
+  function readFile(file) {
+    hideError();
+    clearRead();
+    if (!file) return;
+    loadXlsx().then(function (XLSX) {
+      return file.arrayBuffer().then(function (buffer) {
+        var book = XLSX.read(buffer, { type: 'array' });
+        var sheet = book.Sheets[ADMIN_ROSTER_SHEET] || book.Sheets[book.SheetNames[0]];
+        var aoa = sheet ? XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' }) : [];
+        setRows(rowsFromSheet(aoa), file.name);
+      }).catch(function () {
+        clearRead();
+        showError('엑셀 파일을 읽지 못했어요. .xlsx 파일인지 확인해 주세요.');
+      });
+    }, function () {
+      rep.paste = true;
+      clearRead();
+    });
+  }
+
+  function readPaste() {
+    var box = app().querySelector('[data-field="paste"]');
+    var text = box ? box.value : '';
+    if (!text.trim()) { if (box) box.focus(); return; }
+    rep.pasteText = text;
+    setRows(rowsFromPaste(text), '붙여 넣은 명단');
+  }
+
+  function setRows(rows, source) {
+    rep.rows = rows;
+    rep.source = source;
+    rep.archiveUrl = '';
+    repPreview();
+  }
+
+  // 학년도·시작주일이나 명단이 바뀔 때마다 서버에 다시 물어본다. 늦게 온 옛 답은 버린다.
+  function repPreview() {
+    rep.preview = null;
+    if (!rep.rows) return;
+    var seq = ++previewSeq;
+    render();
+    callServer('previewRoster', adminKey.get(), rep.rows, repSettings()).then(function (result) {
+      if (seq !== previewSeq) return;
+      rep.preview = result;
+      if (tab === 'replace') render();
+    }, fail);
+  }
+
+  function replaceRoster() {
+    if (!rep.preview || rep.preview.errors.length) return;
+    var settings = repSettings();
+    confirmDialog(replaceConfirm(data.학년도, settings, rep.preview.counts), '교체하기', '취소').then(function (ok) {
+      if (!ok) return;
+      write('replaceRoster', [rep.rows, settings], '명단을 바꿨어요').then(function (result) {
+        if (!result) return;
+        rep = { year: null, start: '', source: '', rows: null, preview: null, paste: rep.paste, pasteText: '', archiveUrl: result.archiveUrl };
+        render();
+      });
+    });
+  }
+
+  return { start: start };
+})();
+</script>
+
+  <script>
+// 게시판(?page=board): 위쪽 탭(전체 공지 = 모두 한꺼번에 / 교사 공지 / 행정 공지)으로 글을 걸러 본다.
+// 첫 화면 비밀번호가 있으면 누구나 쓴다. 자기 휴대폰으로 쓴 글은 고칠 수 있고, 지우기는 관리자만 한다.
+// 사진과 함께 PDF·워드·한글·엑셀·파워포인트·txt 파일을 붙일 수 있다(글마다 5개, 하나에 10MB).
+// 사진은 올리기 전에 휴대폰에서 줄이고, 볼 때는 서버에서 비밀번호를 확인한 뒤 받아 온다. 누르면 크게 보인다.
+// 빠르게: 지난번 글 목록과 작은 사진을 휴대폰에 저장해 두고 먼저 보여 준 뒤, 새 목록을 받아 바꾼다.
+
+var BOARD_TAB_KEY = 'board.tab';
+var BOARD_DATA_KEY = 'board.data';
+var BOARD_AUTHOR_KEY = 'board.author';
+var BOARD_DEVICE_KEY = 'board.device';
+var BOARD_THUMBS_KEY = 'board.thumbs';
+var BOARD_THUMB_KEEP = 40;
+var BOARD_PHOTO_BATCH = 12;
+var BOARD_PHOTO_FULL = { max: 1600, quality: 0.82 };
+var BOARD_PHOTO_THUMB = { max: 480, quality: 0.72 };
+var BOARD_MAX_PHOTOS = 10;
+var BOARD_MAX_FILES = 5;
+var BOARD_FILE_MAX_BYTES = 10 * 1024 * 1024;
+var BOARD_FILE_ACCEPT = '.pdf,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.ppt,.pptx,.txt';
+var BOARD_FILE_ICONS = { pdf: 'PDF', doc: 'W', docx: 'W', hwp: '한', hwpx: '한', xls: 'X', xlsx: 'X', ppt: 'P', pptx: 'P', txt: 'T' };
+var BOARD_FILTERS = [
+  { id: 'all', label: '전체 공지' },
+  { id: '교사', label: '교사 공지' },
+  { id: '행정', label: '행정 공지' },
+];
+var BOARD_KIND_LABELS = { 교사: '교사 공지', 행정: '행정 공지' };
+
+// "data:image/jpeg;base64,AAAA" → "AAAA"
+function stripDataUrl(url) {
+  var text = String(url || '');
+  var at = text.indexOf('base64,');
+  return at < 0 ? '' : text.slice(at + 7);
+}
+
+// "11월 29일 오전 10:05" (+ " · 고침")
+function postMeta(post) {
+  var stamp = String(post.작성일시 || '');
+  var parts = stamp.split(' ');
+  var text = parts[0] && parts[0].indexOf('-') > 0 ? formatShortDate(parts[0]) : stamp;
+  if (parts[1]) {
+    var hm = parts[1].split(':');
+    var h = Number(hm[0]);
+    text += ' ' + (h < 12 ? '오전 ' : '오후 ') + (h % 12 === 0 ? 12 : h % 12) + ':' + hm[1];
+  }
+  return text + (post.고친일시 ? ' · 고침' : '');
+}
+
+// 글 내용: 줄바꿈은 그대로, 인터넷 주소는 누를 수 있게
+function postBodyHtml(text) {
+  return esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a class="post-link" href="$1" target="_blank" rel="noopener">$1</a>');
+}
+
+// 파일 이름의 확장자(소문자). 받는 종류가 아니면 ''.
+function fileExt(name) {
+  var m = /\.([A-Za-z0-9]+)$/.exec(String(name || ''));
+  var ext = m ? m[1].toLowerCase() : '';
+  return Object.prototype.hasOwnProperty.call(BOARD_FILE_ICONS, ext) ? ext : '';
+}
+
+// 1234567 → "1.2MB", 3000 → "3KB"
+function formatBytes(n) {
+  var size = Number(n) || 0;
+  if (size < 1024 * 1024) return Math.max(1, Math.round(size / 1024)) + 'KB';
+  return (size / 1024 / 1024).toFixed(1) + 'MB';
+}
+
+// 파일 → base64 글자
+function readFileBase64(file) {
+  return new Promise(function (resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function () { resolve(stripDataUrl(reader.result)); };
+    reader.onerror = function () { reject(new Error(file.name + ': 파일을 읽지 못했어요.')); };
+    reader.readAsDataURL(file);
+  });
+}
+
+// 받은 파일을 휴대폰·컴퓨터에 저장(또는 열기)
+function saveBase64File(name, mime, data) {
+  var text = atob(data);
+  var bytes = new Uint8Array(text.length);
+  for (var i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  var link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+}
+
+// 탭으로 거르기: all이면 모두
+function filterPosts(posts, filter) {
+  return filter === 'all' ? posts : posts.filter(function (p) { return p.구분 === filter; });
+}
+
+function pickFilter(saved) {
+  return BOARD_FILTERS.some(function (f) { return f.id === saved; }) ? saved : 'all';
+}
+
+// 이 휴대폰의 기기 번호. 처음에 한 번 만들어 저장한다 (내가 쓴 글을 알아보는 데 쓴다).
+var boardDeviceKey = (function () {
+  var memory = '';
+  var CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+  return function () {
+    var key = memory || store.get(BOARD_DEVICE_KEY) || '';
+    if (/^[A-Za-z0-9_-]{16,64}$/.test(key)) { memory = key; return key; }
+    var bytes = new Uint8Array(24);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    memory = Array.prototype.map.call(bytes, function (b) { return CHARS.charAt(b % 64); }).join('');
+    store.set(BOARD_DEVICE_KEY, memory);
+    return memory;
+  };
+})();
+
+// 사진 파일을 긴 쪽 max px 이하 JPEG로 줄인다 → data URL
+function resizeImage(file, opt) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var scale = Math.min(1, opt.max / Math.max(img.naturalWidth, img.naturalHeight));
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', opt.quality));
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      reject(new Error('사진을 읽지 못했어요. 다른 사진으로 해 주세요.'));
+    };
+    img.src = url;
+  });
+}
+
+// 사진 받아 두기. 작은 사진은 휴대폰에 40장까지 저장하고, 큰 사진은 이 화면을 연 동안만 기억한다.
+// 여러 장을 12장씩 한 번에 받는다. 같은 사진을 동시에 두 번 받지 않는다.
+var boardPhotos = (function () {
+  var cache = {};
+  var waiting = {};
+
+  function peek(id) {
+    if (cache[id]) return cache[id];
+    var saved = store.get('board.photo.' + id);
+    if (saved) cache[id] = saved;
+    return saved || '';
+  }
+
+  function keep(id, url) {
+    var order = [];
+    try { order = JSON.parse(store.get(BOARD_THUMBS_KEY) || '[]'); } catch (e) { order = []; }
+    order = order.filter(function (x) { return x !== id; });
+    order.push(id);
+    while (order.length > BOARD_THUMB_KEEP) store.remove('board.photo.' + order.shift());
+    store.set('board.photo.' + id, url);
+    store.set(BOARD_THUMBS_KEY, JSON.stringify(order));
+  }
+
+  // ids의 사진을 받아 { id: url }로 (못 받은 것은 빠진다). save면 휴대폰에 저장.
+  function getMany(ids, save) {
+    var need = ids.filter(function (id) { return !peek(id) && !waiting[id]; });
+    for (var i = 0; i < need.length; i += BOARD_PHOTO_BATCH) {
+      (function (chunk) {
+        var job = callServer('getBoardPhotos', adminKey.get(), chunk).then(function (map) {
+          Object.keys(map).forEach(function (id) {
+            cache[id] = map[id];
+            if (save) keep(id, map[id]);
+          });
+        }).then(function () {
+          chunk.forEach(function (id) { delete waiting[id]; });
+        }, function (err) {
+          chunk.forEach(function (id) { delete waiting[id]; });
+          throw err;
+        });
+        chunk.forEach(function (id) { waiting[id] = job; });
+      })(need.slice(i, i + BOARD_PHOTO_BATCH));
+    }
+    return Promise.all(ids.map(function (id) {
+      return (waiting[id] || Promise.resolve()).then(function () { return peek(id); });
+    })).then(function (urls) {
+      var out = {};
+      ids.forEach(function (id, i) { if (urls[i]) out[id] = urls[i]; });
+      return out;
+    });
+  }
+
+  return {
+    peek: peek,
+    getMany: getMany,
+    get: function (id) {
+      return getMany([id], false).then(function (map) {
+        if (!map[id]) throw new Error('사진을 불러오지 못했어요.');
+        return map[id];
+      });
+    },
+  };
+})();
+
+// 사진 크게 보기. 작은 사진을 먼저 보이고 큰 사진이 오면 바꾼다. 여러 장이면 앞뒤로 넘긴다.
+var Lightbox = (function () {
+  var box = null;
+  var list = [];
+  var at = 0;
+
+  function el() {
+    if (box) return box;
+    box = document.createElement('div');
+    box.className = 'lightbox';
+    box.hidden = true;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.innerHTML = '<img class="lightbox-img" alt="크게 본 사진">' +
+      '<p class="lightbox-count"></p>' +
+      '<button type="button" class="lightbox-btn lightbox-close" data-lb="close" aria-label="닫기">✕</button>' +
+      '<button type="button" class="lightbox-btn lightbox-prev" data-lb="prev" aria-label="앞 사진">‹</button>' +
+      '<button type="button" class="lightbox-btn lightbox-next" data-lb="next" aria-label="다음 사진">›</button>';
+    box.addEventListener('click', function (event) {
+      var act = event.target.getAttribute('data-lb');
+      if (act === 'prev') show(at - 1);
+      else if (act === 'next') show(at + 1);
+      else if (act === 'close' || event.target === box) close();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (box.hidden) return;
+      if (event.key === 'Escape') close();
+      else if (event.key === 'ArrowLeft') show(at - 1);
+      else if (event.key === 'ArrowRight') show(at + 1);
+    });
+    var startX = null;
+    box.addEventListener('touchstart', function (event) {
+      startX = event.touches.length === 1 ? event.touches[0].clientX : null;
+    }, { passive: true });
+    box.addEventListener('touchend', function (event) {
+      if (startX === null || !event.changedTouches.length) return;
+      var dx = event.changedTouches[0].clientX - startX;
+      if (Math.abs(dx) > 50) show(at + (dx < 0 ? 1 : -1));
+      startX = null;
+    });
+    document.body.appendChild(box);
+    return box;
+  }
+
+  function show(i) {
+    if (i < 0 || i >= list.length) return;
+    at = i;
+    var root = el();
+    var img = root.querySelector('img');
+    var photo = list[i];
+    img.src = boardPhotos.peek(photo.full) || boardPhotos.peek(photo.thumb) || '';
+    img.classList.toggle('is-loading', !boardPhotos.peek(photo.full));
+    root.querySelector('.lightbox-count').textContent = list.length > 1 ? (i + 1) + ' / ' + list.length : '';
+    root.querySelector('.lightbox-prev').hidden = i === 0;
+    root.querySelector('.lightbox-next').hidden = i === list.length - 1;
+    boardPhotos.get(photo.full).then(function (url) {
+      if (list[at] !== photo) return;
+      img.src = url;
+      img.classList.remove('is-loading');
+    }, function (err) { showError(err.message); });
+  }
+
+  function open(photos, index) {
+    list = photos;
+    el().hidden = false;
+    document.body.classList.add('no-scroll');
+    show(index);
+  }
+
+  function close() {
+    if (!box) return;
+    box.hidden = true;
+    document.body.classList.remove('no-scroll');
+  }
+
+  return { open: open, close: close };
+})();
+
+var BoardView = (function () {
+  var data = null;
+  var filter = 'all';
+  var mode = 'list'; // list / edit
+  var draft = null;
+  var busy = false;
+  var bound = false;
+
+  function app() { return document.getElementById('app'); }
+
+  function start() {
+    if (!bound) {
+      bound = true;
+      app().addEventListener('click', onClick);
+      app().addEventListener('change', onChange);
+      app().addEventListener('input', onInput);
+    }
+    filter = pickFilter(store.get(BOARD_TAB_KEY));
+    // 지난번 목록을 먼저 보여 주고, 새 목록이 오면 바꾼다.
+    try { data = JSON.parse(store.get(BOARD_DATA_KEY) || 'null'); } catch (e) { data = null; }
+    if (data && data.posts) render();
+    else app().innerHTML = '<h1>게시판</h1><p class="loading">불러오는 중이에요</p>';
+    load();
+  }
+
+  function fail(err) {
+    if (handleRelogin(err)) return;
+    showError(err.message);
+  }
+
+  function load() {
+    return callServer('getBoardData', adminKey.get(), boardDeviceKey()).then(function (result) {
+      data = result;
+      store.set(BOARD_DATA_KEY, JSON.stringify(result));
+      if (mode === 'list') render();
+    }, function (err) {
+      if (handleRelogin(err)) return;
+      if (data && data.posts) { showError(err.message); return; }
+      app().innerHTML = '<h1>게시판</h1><p class="empty">' + esc(err.message) + '</p>' +
+        '<p class="link-row"><button type="button" class="btn btn-primary" data-act="reload">다시 시도</button></p>';
+    });
+  }
+
+  // ── 그리기 ──
+
+  function render() {
+    if (mode === 'edit') renderEditor();
+    else renderList();
+  }
+
+  function tabsHtml() {
+    return '<div class="board-tabs" role="tablist">' + BOARD_FILTERS.map(function (f) {
+      return '<button type="button" class="board-tab" role="tab" data-act="filter" data-id="' + f.id + '" aria-selected="' + (f.id === filter) + '">' + esc(f.label) + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function filesHtml(post) {
+    if (!post.파일 || !post.파일.length) return '';
+    return '<ul class="post-files">' + post.파일.map(function (f) {
+      return '<li><button type="button" class="post-file" data-act="download" data-id="' + esc(f.id) + '">' +
+        '<span class="file-icon file-' + esc(fileExt(f.name) || 'etc') + '">' + esc(BOARD_FILE_ICONS[fileExt(f.name)] || '파일') + '</span>' +
+        '<span class="file-name">' + esc(f.name) + '</span><span class="file-size">' + esc(formatBytes(f.size)) + '</span></button></li>';
+    }).join('') + '</ul>';
+  }
+
+  function photosHtml(post) {
+    if (!post.사진.length) return '';
+    return '<div class="post-photos' + (post.사진.length === 1 ? ' is-single' : '') + '">' + post.사진.map(function (p, i) {
+      var src = boardPhotos.peek(p.thumb);
+      return '<button type="button" class="post-photo" data-act="zoom" data-id="' + esc(post.글ID) + '" data-index="' + i + '" aria-label="사진 크게 보기">' +
+        '<img alt="" data-thumb="' + esc(p.thumb) + '"' + (src ? ' src="' + src + '"' : '') + '></button>';
+    }).join('') + '</div>';
+  }
+
+  function renderList() {
+    var posts = filterPosts(data.posts, filter);
+    var html = '<h1>게시판</h1>' + tabsHtml() +
+      '<button type="button" class="btn btn-primary btn-block board-write" data-act="write">+ 글쓰기</button>';
+    html += posts.length ? posts.map(function (p) {
+      return '<article class="post">' +
+        (filter === 'all' ? '<span class="post-kind post-kind-' + (p.구분 === '행정' ? 'admin' : 'teacher') + '">' + esc(BOARD_KIND_LABELS[p.구분] || p.구분) + '</span>' : '') +
+        '<h2 class="post-title">' + esc(p.제목) + '</h2>' +
+        '<p class="post-meta">' + (p.작성자 ? esc(p.작성자) + ' · ' : '') + esc(postMeta(p)) + '</p>' +
+        (p.내용 ? '<div class="post-body">' + postBodyHtml(p.내용) + '</div>' : '') +
+        photosHtml(p) + filesHtml(p) +
+        (p.canEdit || data.isAdmin ? '<div class="post-admin">' +
+          (p.canEdit ? '<button type="button" class="btn btn-text" data-act="edit" data-id="' + esc(p.글ID) + '">고치기</button>' : '') +
+          (data.isAdmin ? '<button type="button" class="btn btn-text" data-act="delete" data-id="' + esc(p.글ID) + '">지우기</button>' : '') +
+          '</div>' : '') +
+        '</article>';
+    }).join('') : '<p class="empty">아직 글이 없어요</p>';
+    app().innerHTML = html;
+    loadThumbs(true);
+  }
+
+  // 화면에 나온 작은 사진 중 아직 없는 것을 한 번에 받아 온다.
+  function loadThumbs(save) {
+    var imgs = Array.prototype.filter.call(app().querySelectorAll('img[data-thumb]'), function (img) { return !img.getAttribute('src'); });
+    if (!imgs.length) return;
+    var ids = imgs.map(function (img) { return img.getAttribute('data-thumb'); });
+    boardPhotos.getMany(ids, save).then(function (map) {
+      imgs.forEach(function (img) {
+        var url = map[img.getAttribute('data-thumb')];
+        if (url) img.src = url;
+        else img.classList.add('is-broken');
+      });
+    }, function () { /* 사진을 못 받아도 글은 보인다 */ });
+  }
+
+  function renderEditor() {
+    var photos = draft.keep.map(function (p, i) {
+      var src = boardPhotos.peek(p.thumb);
+      return '<div class="draft-photo"><img alt="" data-thumb="' + esc(p.thumb) + '"' + (src ? ' src="' + src + '"' : '') + '>' +
+        '<button type="button" class="draft-remove" data-act="drop-keep" data-index="' + i + '" aria-label="사진 빼기">✕</button></div>';
+    }).concat(draft.add.map(function (p, i) {
+      return '<div class="draft-photo"><img alt="" src="' + p.preview + '">' +
+        '<button type="button" class="draft-remove" data-act="drop-add" data-index="' + i + '" aria-label="사진 빼기">✕</button></div>';
+    })).join('');
+    var count = draft.keep.length + draft.add.length;
+    var files = draft.keepFiles.map(function (f, i) {
+      return '<li class="draft-file"><span class="file-name">' + esc(f.name) + '</span><span class="file-size">' + esc(formatBytes(f.size)) + '</span>' +
+        '<button type="button" class="draft-file-remove" data-act="drop-keep-file" data-index="' + i + '" aria-label="파일 빼기">✕</button></li>';
+    }).concat(draft.addFiles.map(function (f, i) {
+      return '<li class="draft-file"><span class="file-name">' + esc(f.name) + '</span><span class="file-size">' + esc(formatBytes(f.size)) + '</span>' +
+        '<button type="button" class="draft-file-remove" data-act="drop-add-file" data-index="' + i + '" aria-label="파일 빼기">✕</button></li>';
+    })).join('');
+    var fileCount = draft.keepFiles.length + draft.addFiles.length;
+    var kinds = [{ value: '교사', label: '교사 공지' }, { value: '행정', label: '행정 공지' }];
+    app().innerHTML = '<h1>' + (draft.글ID ? '글 고치기' : '글쓰기') + '</h1>' +
+      '<label class="admin-label">어디에 올릴까요<select class="dialog-input" data-draft="구분">' + optionsHtml(kinds, draft.구분) + '</select></label>' +
+      '<label class="admin-label">이름<input class="dialog-input" type="text" maxlength="20" autocomplete="name" data-draft="작성자" value="' + esc(draft.작성자) + '" placeholder="예: 김선생"></label>' +
+      '<label class="admin-label">제목<input class="dialog-input" type="text" maxlength="100" data-draft="제목" value="' + esc(draft.제목) + '"></label>' +
+      '<label class="admin-label">내용<textarea class="dialog-input post-input" maxlength="5000" data-draft="내용">' + esc(draft.내용) + '</textarea></label>' +
+      '<p class="admin-label">사진 <span class="admin-sub">(' + count + '/' + BOARD_MAX_PHOTOS + ')</span></p>' +
+      (photos ? '<div class="draft-photos">' + photos + '</div>' : '') +
+      (count < BOARD_MAX_PHOTOS ? '<label class="btn btn-block admin-gap photo-pick">+ 사진 더하기' +
+        '<input type="file" accept="image/*" multiple data-act="pick-photos" hidden></label>' : '') +
+      '<p class="admin-label">파일 <span class="admin-sub">(' + fileCount + '/' + BOARD_MAX_FILES + ' · PDF, 워드, 한글, 엑셀, 파워포인트 · 하나에 10MB까지)</span></p>' +
+      (files ? '<ul class="draft-files">' + files + '</ul>' : '') +
+      (fileCount < BOARD_MAX_FILES ? '<label class="btn btn-block admin-gap photo-pick">+ 파일 더하기' +
+        '<input type="file" accept="' + BOARD_FILE_ACCEPT + '" multiple data-act="pick-files" hidden></label>' : '') +
+      '<div class="board-actions admin-gap">' +
+      '<button type="button" class="btn" data-act="cancel-edit">취소</button>' +
+      '<button type="button" class="btn btn-primary" data-act="save-post"' + (busy ? ' disabled' : '') + '>' + esc(busy || '올리기') + '</button></div>';
+    loadThumbs(false);
+  }
+
+  // ── 버튼 ──
+
+  function findPost(id) { return data.posts.find(function (p) { return p.글ID === id; }); }
+
+  function onClick(event) {
+    var el = event.target.closest ? event.target.closest('[data-act]') : null;
+    if (!el || el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
+    var act = el.getAttribute('data-act');
+    var id = el.getAttribute('data-id');
+    var index = Number(el.getAttribute('data-index'));
+    if (act === 'filter') { filter = id; store.set(BOARD_TAB_KEY, id); render(); window.scrollTo(0, 0); }
+    else if (act === 'reload') load();
+    else if (act === 'zoom') Lightbox.open(findPost(id).사진, index);
+    else if (act === 'write') openEditor(null);
+    else if (act === 'edit') openEditor(findPost(id));
+    else if (act === 'delete') deletePost(findPost(id));
+    else if (act === 'drop-keep') { draft.keep.splice(index, 1); render(); }
+    else if (act === 'drop-add') { draft.add.splice(index, 1); render(); }
+    else if (act === 'drop-keep-file') { draft.keepFiles.splice(index, 1); render(); }
+    else if (act === 'drop-add-file') { draft.addFiles.splice(index, 1); render(); }
+    else if (act === 'download') downloadFile(id, el);
+    else if (act === 'cancel-edit') cancelEdit();
+    else if (act === 'save-post') savePost();
+  }
+
+  function onInput(event) {
+    var field = event.target.getAttribute('data-draft');
+    if (field && draft) draft[field] = event.target.value;
+  }
+
+  function onChange(event) {
+    var field = event.target.getAttribute('data-draft');
+    if (field && draft) { draft[field] = event.target.value; return; }
+    if (event.target.getAttribute('data-act') === 'pick-photos') addPhotos(event.target.files);
+    if (event.target.getAttribute('data-act') === 'pick-files') addFiles(event.target.files);
+  }
+
+  function openEditor(post) {
+    hideError();
+    draft = post
+      ? { 글ID: post.글ID, 구분: post.구분, 작성자: post.작성자, 제목: post.제목, 내용: post.내용, keep: post.사진.slice(), add: [], keepFiles: (post.파일 || []).slice(), addFiles: [] }
+      : { 글ID: '', 구분: filter === '행정' ? '행정' : '교사', 작성자: store.get(BOARD_AUTHOR_KEY) || '', 제목: '', 내용: '', keep: [], add: [], keepFiles: [], addFiles: [] };
+    draft.start = draftText(draft);
+    mode = 'edit';
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function draftText(d) {
+    return JSON.stringify([d.구분, d.작성자, d.제목, d.내용, d.keep.length, d.add.length, d.keepFiles.length, d.addFiles.length]);
+  }
+
+  function closeEditor() {
+    draft = null;
+    mode = 'list';
+    render();
+  }
+
+  function cancelEdit() {
+    var ask = draft && draftText(draft) !== draft.start ? confirmDialog('쓰던 내용을 버릴까요?', '버리기', '계속 쓰기') : Promise.resolve(true);
+    ask.then(function (ok) { if (ok) closeEditor(); });
+  }
+
+  // 고른 사진을 줄여서 붙인다. 10장이 넘으면 앞에서부터 10장까지만.
+  function addPhotos(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    var room = BOARD_MAX_PHOTOS - draft.keep.length - draft.add.length;
+    if (files.length > room) showError('사진은 한 글에 ' + BOARD_MAX_PHOTOS + '장까지예요. 앞의 ' + room + '장만 넣었어요.');
+    files = files.slice(0, Math.max(0, room));
+    if (!files.length) return;
+    busy = '사진 준비 중이에요';
+    render();
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        return Promise.all([resizeImage(file, BOARD_PHOTO_FULL), resizeImage(file, BOARD_PHOTO_THUMB)]).then(function (urls) {
+          if (draft) draft.add.push({ full: stripDataUrl(urls[0]), thumb: stripDataUrl(urls[1]), preview: urls[1] });
+        });
+      });
+    });
+    chain.catch(function (err) { showError(err.message); }).then(function () {
+      busy = false;
+      if (mode === 'edit') render();
+    });
+  }
+
+  // 고른 파일을 붙인다. 종류·크기·개수를 먼저 확인한다.
+  function addFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    var room = BOARD_MAX_FILES - draft.keepFiles.length - draft.addFiles.length;
+    var problems = [];
+    files = files.filter(function (f) {
+      if (!fileExt(f.name)) { problems.push(f.name + ': PDF, 워드, 한글, 엑셀, 파워포인트, txt 파일만 올릴 수 있어요.'); return false; }
+      if (f.size > BOARD_FILE_MAX_BYTES) { problems.push(f.name + ': 파일 하나는 10MB까지예요.'); return false; }
+      return true;
+    });
+    if (files.length > room) { problems.push('파일은 한 글에 ' + BOARD_MAX_FILES + '개까지예요.'); files = files.slice(0, Math.max(0, room)); }
+    if (problems.length) showError(problems.join('\n'));
+    if (!files.length) return;
+    busy = '파일 준비 중이에요';
+    render();
+    Promise.all(files.map(function (f) {
+      return readFileBase64(f).then(function (data) { return { name: f.name, size: f.size, data: data }; });
+    })).then(function (list) {
+      if (draft) draft.addFiles = draft.addFiles.concat(list);
+    }, function (err) { showError(err.message); }).then(function () {
+      busy = false;
+      if (mode === 'edit') render();
+    });
+  }
+
+  // 파일 줄에 "받는 중…"을 보이고, 받으면 저장(또는 열기)한다.
+  function downloadFile(id, button) {
+    if (button.disabled) return;
+    var label = button.querySelector('.file-size');
+    var before = label ? label.textContent : '';
+    button.disabled = true;
+    if (label) label.textContent = '받는 중…';
+    var done = function () {
+      button.disabled = false;
+      if (label) label.textContent = before;
+    };
+    callServer('getBoardFile', adminKey.get(), id).then(function (got) {
+      done();
+      saveBase64File(got.name, got.mime, got.data);
+    }, function (err) {
+      done();
+      fail(err);
+    });
+  }
+
+  function savePost() {
+    if (busy) return;
+    var missing = !String(draft.작성자 || '').trim() ? '작성자' : (!String(draft.제목 || '').trim() ? '제목' : '');
+    if (missing) {
+      var box = app().querySelector('[data-draft="' + missing + '"]');
+      if (box) box.focus();
+      showError(missing === '작성자' ? '이름을 넣어 주세요.' : '제목을 넣어 주세요.');
+      return;
+    }
+    busy = '올리는 중이에요';
+    hideError();
+    render();
+    var sent = draft;
+    store.set(BOARD_AUTHOR_KEY, String(sent.작성자).trim());
+    callServer('saveBoardPost', adminKey.get(), {
+      글ID: sent.글ID, 구분: sent.구분, 작성자: sent.작성자, 제목: sent.제목, 내용: sent.내용,
+      keep: sent.keep, add: sent.add.map(function (p) { return { full: p.full, thumb: p.thumb }; }),
+      keepFiles: sent.keepFiles.map(function (f) { return f.id; }),
+      addFiles: sent.addFiles.map(function (f) { return { name: f.name, data: f.data }; }),
+    }, boardDeviceKey()).then(function () {
+      busy = false;
+      if (filter !== 'all' && filter !== sent.구분) { filter = sent.구분; store.set(BOARD_TAB_KEY, filter); }
+      showSaved(sent.글ID ? '고쳤어요' : '올렸어요');
+      draft = null;
+      mode = 'list';
+      return load();
+    }, function (err) {
+      busy = false;
+      if (mode === 'edit') render();
+      fail(err);
+    });
+  }
+
+  function deletePost(post) {
+    if (!post || busy) return;
+    confirmDialog('"' + post.제목 + '" 글을 지울까요? 사진과 파일도 함께 지워져요.', '지우기', '취소').then(function (ok) {
+      if (!ok) return;
+      busy = true;
+      hideError();
+      callServer('deleteBoardPost', adminKey.get(), post.글ID).then(function () {
+        busy = false;
+        showSaved('지웠어요');
+        return load();
+      }, function (err) {
+        busy = false;
+        fail(err);
+      });
+    });
+  }
+
+  return { start: start };
+})();
+</script>
+
+  <script>startApp();</script>
+  <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }</script>
+</body>
+</html>

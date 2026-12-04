@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SRC = path.join(__dirname, '..', 'src');
-const PUBLIC = ['doGet', 'include', 'onOpen', 'menuSetup', 'menuImportRoster', 'menuLoadTestData', 'getAppInfo', 'getClassSheet', 'saveClassSheet', 'adminLogin', 'getDashboardData', 'getAbsenceReasons', 'getAllClassesSheet', 'saveBulkAttendance', 'addNewFriend',
+const PUBLIC = ['doGet', 'doPost', 'include', 'onOpen', 'menuSetup', 'menuImportRoster', 'menuLoadTestData', 'getAppInfo', 'getClassSheet', 'saveClassSheet', 'adminLogin', 'getDashboardData', 'getAbsenceReasons', 'getAllClassesSheet', 'saveBulkAttendance', 'addNewFriend',
   'getAdminData', 'adminAddPerson', 'adminMovePerson', 'adminRemovePerson', 'adminRestorePerson', 'adminRenamePerson',
   'getExceptionData', 'setException', 'addExcludedWeek', 'removeExcludedWeek', 'previewRoster', 'replaceRoster',
   'getBoardData', 'getBoardPhotos', 'getBoardFile', 'saveBoardPost', 'deleteBoardPost'];

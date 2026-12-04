@@ -6,6 +6,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["dev/serve.js"],
       "port": 5173
+    },
+    {
+      "name": "pwa",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["dev/pwa-serve.js"],
+      "port": 5174
     }
   ]
 }

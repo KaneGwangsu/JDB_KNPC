@@ -128,6 +128,53 @@ function mergeMembers(fresh, current) {
   });
 }
 
+// ── 휴대폰에 저장해 두는 명단 (먼저 보여 주고 뒤에서 새로 받기) ──
+var INFO_CACHE_KEY = 'cache.appInfo.v1';
+var SHEET_CACHE_KEY = 'cache.sheets.v1';
+var SHEET_CACHE_MAX = 8;
+
+function readJson(key) {
+  try { return JSON.parse(store.get(key) || 'null'); } catch (e) { return null; }
+}
+
+function sheetKey(classKey, dateKey) {
+  return classKey + '|' + dateKey;
+}
+
+// 반 명단 저장소 { order: [최근 것이 뒤], items: { key: sheet } }에 하나를 넣는다. 8개까지.
+function cachePutSheet(cache, key, sheet) {
+  var base = cache && cache.items ? cache : { order: [], items: {} };
+  var order = base.order.filter(function (k) { return k !== key; }).concat([key]);
+  var items = Object.assign({}, base.items);
+  items[key] = sheet;
+  while (order.length > SHEET_CACHE_MAX) delete items[order.shift()];
+  return { order: order, items: items };
+}
+
+// 보관함에 있는(아직 못 보낸) 출석을 명단에 덮어쓴다.
+function applyEntries(members, entries) {
+  var byId = {};
+  (entries || []).forEach(function (e) { byId[e.학생ID] = e; });
+  return members.map(function (m) {
+    var e = byId[m.학생ID];
+    return e ? Object.assign({}, m, { 상태: e.상태, 사유: e.사유 || '', 예외: !!e.예외 }) : m;
+  });
+}
+
+// 새로 받은 명단에, 저장해 둔 명단을 보여 준 사이 화면에서 손댄 사람(snapshot과 달라진 사람)만 화면 값을 남긴다.
+function mergeFresh(fresh, current, snapshot) {
+  var before = {};
+  var now = {};
+  snapshot.forEach(function (m) { before[m.학생ID] = m; });
+  current.forEach(function (m) { now[m.학생ID] = m; });
+  return fresh.map(function (m) {
+    var c = now[m.학생ID];
+    var b = before[m.학생ID];
+    var touched = !!c && (!b || c.상태 !== b.상태 || trimReason_(c) !== trimReason_(b) || !!c.예외 !== !!b.예외);
+    return touched ? Object.assign({}, m, { 상태: c.상태, 사유: c.사유, 예외: c.예외 }) : m;
+  });
+}
+
 // 입력한 이름의 앞뒤 공백을 지우고 안쪽 공백은 하나로 줄인다 (서버 cleanName_과 같은 규칙).
 function cleanTypedName(text) {
   return String(text || '').replace(/\s+/g, ' ').trim();
@@ -416,9 +463,21 @@ var AttendanceView = (function () {
     confirmDialog(bulkConfirmMessage(sum.ids.length), '저장', '돌아가기').then(function (ok) {
       if (!ok || !bulk) return;
       hideError();
+      var sentDate = bulk.date;
+      var queue = function () {
+        Outbox.add({ key: 'bulk|' + sentDate, fn: 'saveBulkAttendance', args: [sentDate, sum.ids], label: '전체 반 ' + formatShortDate(sentDate) });
+        if (!bulk) return;
+        bulk.data.classes.forEach(function (c) {
+          c.members.forEach(function (m) { if (sum.ids.indexOf(m.학생ID) >= 0 && !m.상태) m.상태 = '출석'; });
+        });
+        bulk.checked = {};
+        renderBulkList();
+        showSaved('인터넷이 안 돼서 휴대폰에 보관했어요. 연결되면 저절로 보내요');
+      };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { queue(); return; }
       bulk.saving = true;
       renderBulkList();
-      callServer('saveBulkAttendance', adminKey.get(), bulk.date, sum.ids).then(function (result) {
+      callServer('saveBulkAttendance', adminKey.get(), sentDate, sum.ids).then(function (result) {
         if (!bulk) return;
         bulk.saving = false;
         showSaved(result.saved + '명 출석을 저장했어요');
@@ -426,7 +485,8 @@ var AttendanceView = (function () {
       }, function (err) {
         if (!bulk) return;
         bulk.saving = false;
-        if (err.message === '다시 로그인해 주세요') { bulkFail(err); return; }
+        if (err.message === RELOGIN_MESSAGE) { bulkFail(err); return; }
+        if (shouldQueue(err)) { queue(); return; }
         renderBulkList();
         showError(err.message, saveBulk);
       });
@@ -503,7 +563,22 @@ var AttendanceView = (function () {
     app().innerHTML = html;
   }
 
+  // 아직 못 보낸 출석이 있으면 그 내용을 명단에 덮어쓴다 (보관함이 휴대폰의 최신 상태).
+  function withOutbox(cls, dateKey, list) {
+    var queued = Outbox.find('class|' + sheetKey(cls, dateKey));
+    return queued ? applyEntries(list, queued.args[2]) : list;
+  }
+
+  function rememberSheet(cls, dateKey, data) {
+    store.set(SHEET_CACHE_KEY, JSON.stringify(cachePutSheet(readJson(SHEET_CACHE_KEY), sheetKey(cls, dateKey), data)));
+  }
+
+  function copies(list) {
+    return list.map(function (m) { return Object.assign({}, m); });
+  }
+
   // pending: 미리 불러 둔 getClassSheet 약속(있으면 서버를 다시 부르지 않는다)
+  // 휴대폰에 저장해 둔 그 반 명단이 있으면 먼저 보여 주고, 새 명단이 오면 바꾼다(그사이 누른 것은 남긴다).
   function openSheet(nextClass, nextDate, pending) {
     hideError();
     store.set(LAST_CLASS_KEY, nextClass);
@@ -512,16 +587,28 @@ var AttendanceView = (function () {
     members = [];
     snapshot = [];
     var token = ++loadToken;
-    renderLoading();
+    var saved = readJson(SHEET_CACHE_KEY);
+    var cached = saved && saved.items ? saved.items[sheetKey(nextClass, nextDate)] : null;
+    if (cached) {
+      sheet = cached;
+      members = withOutbox(nextClass, nextDate, copies(cached.members));
+      snapshot = copies(members);
+      renderSheet();
+    } else {
+      renderLoading();
+    }
     (pending || callServer('getClassSheet', adminKey.get(), nextClass, nextDate)).then(function (result) {
       if (token !== loadToken) return;
+      rememberSheet(nextClass, nextDate, result);
+      var fresh = withOutbox(nextClass, nextDate, result.members);
+      members = cached ? mergeFresh(fresh, members, snapshot) : fresh;
+      snapshot = copies(fresh);
       sheet = result;
-      members = result.members;
-      snapshot = result.members.map(function (m) { return Object.assign({}, m); });
       renderSheet();
     }, function (err) {
       if (token !== loadToken) return;
       if (handleRelogin(err)) return;
+      if (cached && shouldQueue(err)) return; // 인터넷이 없으면 저장해 둔 명단으로 계속 쓴다
       if (/없는 반이에요/.test(err.message)) {
         store.set(LAST_CLASS_KEY, '');
         renderClassPicker();
@@ -559,15 +646,31 @@ var AttendanceView = (function () {
       var sentClass = classKey;
       var sentDate = date;
       var sent = members.map(function (m) { return Object.assign({}, m); });
-      hideError();
-      setSaving(true);
-      callServer('saveClassSheet', adminKey.get(), sentClass, sentDate, toEntries(sent)).then(function (result) {
-        setSaving(false);
+      var entries = toEntries(sent);
+      var keep = function () {
         if (sentClass === classKey && sentDate === date) snapshot = sent;
+        if (sheet) rememberSheet(sentClass, sentDate, Object.assign({}, sheet, { members: sent }));
+      };
+      // 인터넷이 안 되거나 서버가 계속 바쁘면 휴대폰에 보관했다가 저절로 다시 보낸다.
+      var queue = function () {
+        Outbox.add({
+          key: 'class|' + sheetKey(sentClass, sentDate), fn: 'saveClassSheet',
+          args: [sentClass, sentDate, entries], label: sentClass + ' ' + formatShortDate(sentDate),
+        });
+        keep();
+        showSaved('인터넷이 안 돼서 휴대폰에 보관했어요. 연결되면 저절로 보내요');
+      };
+      hideError();
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { queue(); return; }
+      setSaving(true);
+      callServer('saveClassSheet', adminKey.get(), sentClass, sentDate, entries).then(function (result) {
+        setSaving(false);
+        keep();
         showSaved(savedMessage(sentClass, sentDate, result.saved));
       }, function (err) {
         setSaving(false);
         if (handleRelogin(err)) return;
+        if (shouldQueue(err)) { queue(); return; }
         showError(err.message, save);
       });
     });
@@ -715,21 +818,42 @@ var AttendanceView = (function () {
     });
   }
 
-  // 지난번 반이 있으면 앱 정보와 그 반 명단을 동시에 부른다 (서버를 차례로 부르면 그만큼 오래 걸린다).
+  // 앱 정보로 첫 화면을 연다: 지난번 반이 있으면 그 반, 없으면 반 고르기.
+  function route(early, guess, last) {
+    if (!info.classes.length) { renderMessage('아직 명단이 없어요. 관리자에게 알려 주세요.'); return; }
+    if (!info.sundays.length) { renderMessage('아직 출석을 받을 주일이 없어요.'); return; }
+    var first = pickStartClass(last, info.classes);
+    if (first) openSheet(first, info.defaultSunday, early && first === last && guess === info.defaultSunday ? early : null);
+    else renderClassPicker();
+  }
+
+  // 이번 주에 저장해 둔 앱 정보가 있으면 서버를 기다리지 않고 바로 연다(새 정보는 뒤에서 받아 둔다).
+  // 없으면 앱 정보와 지난번 반 명단을 동시에 부른다 (서버를 차례로 부르면 그만큼 오래 걸린다).
   function start() {
     bind();
-    renderLoading();
     var last = store.get(LAST_CLASS_KEY);
     var guess = localSunday(new Date());
+    var cachedInfo = readJson(INFO_CACHE_KEY);
+    var fresh = callServer('getAppInfo', adminKey.get()).then(function (result) {
+      store.set(INFO_CACHE_KEY, JSON.stringify(result));
+      return result;
+    });
+    if (cachedInfo && cachedInfo.defaultSunday === guess && cachedInfo.classes) {
+      info = cachedInfo;
+      route(null, guess, last);
+      fresh.then(function (result) {
+        var picking = !!app().querySelector('[data-act="bulk-open"]');
+        info = result;
+        if (picking) renderClassPicker();
+      }, function (err) { handleRelogin(err); });
+      return;
+    }
+    renderLoading();
     var early = last ? callServer('getClassSheet', adminKey.get(), last, guess) : null;
     if (early) early.catch(function () { /* 아래에서 쓰지 않으면 버린다 */ });
-    callServer('getAppInfo', adminKey.get()).then(function (result) {
+    fresh.then(function (result) {
       info = result;
-      if (!info.classes.length) { renderMessage('아직 명단이 없어요. 관리자에게 알려 주세요.'); return; }
-      if (!info.sundays.length) { renderMessage('아직 출석을 받을 주일이 없어요.'); return; }
-      var first = pickStartClass(last, info.classes);
-      if (first) openSheet(first, info.defaultSunday, early && first === last && guess === info.defaultSunday ? early : null);
-      else renderClassPicker();
+      route(early, guess, last);
     }, function (err) {
       if (handleRelogin(err)) return;
       renderMessage(err.message, start);

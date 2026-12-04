@@ -3,7 +3,9 @@
 var PAGES = ['attendance', 'board', 'dashboard', 'admin'];
 
 // 링크 뒤의 ?page= 값으로 화면을 고른다. 없거나 모르는 값이면 출석 입력.
+// ?action= 이 있으면 화면 대신 JSON 창구(Router.gs)로 답한다.
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action) return apiGet_(e.parameter);
   var asked = e && e.parameter ? e.parameter.page : '';
   var template = HtmlService.createTemplateFromFile('Index');
   template.page = PAGES.indexOf(asked) >= 0 ? asked : 'attendance';

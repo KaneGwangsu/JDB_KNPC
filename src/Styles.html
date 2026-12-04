@@ -214,6 +214,25 @@
   }
   .saved-card p { margin: 0; font-size: 1.15rem; font-weight: 800; }
 
+  /* 보내지 못한 출석 (오프라인 보관함) */
+  .outbox-bar {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+    background: #fff4e5;
+    color: #8a4b00;
+    font-size: 0.9rem;
+  }
+  .outbox-bar[hidden] { display: none; }
+  .outbox-bar .btn-text { color: #8a4b00; font-weight: 800; white-space: nowrap; }
+
   /* 오류 안내 */
   .error-bar {
     position: fixed;
