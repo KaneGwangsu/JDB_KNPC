@@ -81,6 +81,22 @@ function buildDashboardData(p) {
   };
 }
 
+// 출석 체크 화면의 "우리 반 출석 기록": 대시보드 데이터에서 dateKey 주일에 classKey 반이던 학생 줄만.
+// 주는 dateKey까지만 남긴다(그 뒤 기록은 세지 않게). 결석 사유는 대시보드 데이터에 없으므로 여기에도 없다.
+function classHistoryOf(data, classKey, dateKey) {
+  var memberOf = function (row) {
+    var found = null;
+    (row.moves || []).forEach(function (m) { if (m.from <= dateKey) found = m; });
+    return found ? found.cls : '';
+  };
+  return {
+    시작주일: data.시작주일,
+    weeks: data.weeks.filter(function (w) { return w <= dateKey; }),
+    excluded: data.excluded,
+    roster: data.roster.filter(function (r) { return r.role === '학생' && memberOf(r) === classKey; }),
+  };
+}
+
 // 사유가 있는 결석과 예외인정 줄을 한 줄씩 (reference absence_reasons 모양 + person, exception). 관리자 열쇠를 확인한 뒤에만 쓴다.
 function buildAbsenceReasons(students, attendance, startSunday) {
   var names = {};

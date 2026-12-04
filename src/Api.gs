@@ -189,6 +189,19 @@ function saveBulkAttendance(token, dateKey, ids) {
 
 function getDashboardData(token) {
   if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
+  return dashboardDataCached_();
+}
+
+// 출석 체크 화면의 "우리 반 출석 기록". 첫 화면 비밀번호면 되고, 그 주일 그 반 학생 기록만 보낸다.
+function getClassHistory(token, classKey, dateKey) {
+  requireMember_(token);
+  findClass_(classKey);
+  checkSunday_(dateKey);
+  return classHistoryOf(dashboardDataCached_(), classKey, dateKey);
+}
+
+// 올해 대시보드 데이터 (서버에 5분 기억). 열쇠 확인은 부르는 쪽에서 한다.
+function dashboardDataCached_() {
   var gen = dashGen_();
   var cached = readDashCache_(gen);
   if (cached) return cached;

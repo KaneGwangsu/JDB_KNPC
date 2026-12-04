@@ -738,6 +738,22 @@ function buildDashboardData(p) {
   };
 }
 
+// 출석 체크 화면의 "우리 반 출석 기록": 대시보드 데이터에서 dateKey 주일에 classKey 반이던 학생 줄만.
+// 주는 dateKey까지만 남긴다(그 뒤 기록은 세지 않게). 결석 사유는 대시보드 데이터에 없으므로 여기에도 없다.
+function classHistoryOf(data, classKey, dateKey) {
+  var memberOf = function (row) {
+    var found = null;
+    (row.moves || []).forEach(function (m) { if (m.from <= dateKey) found = m; });
+    return found ? found.cls : '';
+  };
+  return {
+    시작주일: data.시작주일,
+    weeks: data.weeks.filter(function (w) { return w <= dateKey; }),
+    excluded: data.excluded,
+    roster: data.roster.filter(function (r) { return r.role === '학생' && memberOf(r) === classKey; }),
+  };
+}
+
 // 사유가 있는 결석과 예외인정 줄을 한 줄씩 (reference absence_reasons 모양 + person, exception). 관리자 열쇠를 확인한 뒤에만 쓴다.
 function buildAbsenceReasons(students, attendance, startSunday) {
   var names = {};
@@ -1459,6 +1475,19 @@ function saveBulkAttendance(token, dateKey, ids) {
 
 function getDashboardData(token) {
   if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
+  return dashboardDataCached_();
+}
+
+// 출석 체크 화면의 "우리 반 출석 기록". 첫 화면 비밀번호면 되고, 그 주일 그 반 학생 기록만 보낸다.
+function getClassHistory(token, classKey, dateKey) {
+  requireMember_(token);
+  findClass_(classKey);
+  checkSunday_(dateKey);
+  return classHistoryOf(dashboardDataCached_(), classKey, dateKey);
+}
+
+// 올해 대시보드 데이터 (서버에 5분 기억). 열쇠 확인은 부르는 쪽에서 한다.
+function dashboardDataCached_() {
   var gen = dashGen_();
   var cached = readDashCache_(gen);
   if (cached) return cached;
@@ -2170,7 +2199,7 @@ function menuLoadTestData() {
 
 var API_ACTIONS = [
   'adminLogin',
-  'getAppInfo', 'getClassSheet', 'saveClassSheet', 'addNewFriend',
+  'getAppInfo', 'getClassSheet', 'saveClassSheet', 'addNewFriend', 'getClassHistory',
   'getAllClassesSheet', 'saveBulkAttendance',
   'getDashboardData', 'getAbsenceReasons',
   'getAdminData', 'adminAddPerson', 'adminMovePerson', 'adminRemovePerson', 'adminRestorePerson', 'adminRenamePerson',

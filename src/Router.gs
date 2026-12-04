@@ -7,7 +7,7 @@
 
 var API_ACTIONS = [
   'adminLogin',
-  'getAppInfo', 'getClassSheet', 'saveClassSheet', 'addNewFriend',
+  'getAppInfo', 'getClassSheet', 'saveClassSheet', 'addNewFriend', 'getClassHistory',
   'getAllClassesSheet', 'saveBulkAttendance',
   'getDashboardData', 'getAbsenceReasons',
   'getAdminData', 'adminAddPerson', 'adminMovePerson', 'adminRemovePerson', 'adminRestorePerson', 'adminRenamePerson',
