@@ -137,7 +137,22 @@ const HEAD_TAGS = [
 const PAGE_SCRIPT = '<script src="config.js"></script>\n  <script>var PAGE = (function () { var p = new URLSearchParams(location.search).get(\'page\'); return ' +
   JSON.stringify(PAGES) + '.indexOf(p) >= 0 ? p : \'attendance\'; })(); var BASE_URL = \'./\';</script>';
 
-const SW_REGISTER = '<script>if (\'serviceWorker\' in navigator) { window.addEventListener(\'load\', function () { navigator.serviceWorker.register(\'sw.js\').catch(function () {}); }); }</script>';
+// 서비스 워커 등록. 새 버전이 자리를 잡으면(controllerchange) 화면을 한 번만 새로 고쳐, 옛 화면이 남지 않게 한다.
+// 처음 설치(원래 controller 없음)일 때는 새로 고치지 않는다. 열 때마다 새 버전이 있는지 확인한다.
+const SW_REGISTER = `<script>
+if ('serviceWorker' in navigator) {
+  var hadController = !!navigator.serviceWorker.controller;
+  var reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    window.location.reload();
+  });
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').then(function (reg) { reg.update(); }).catch(function () {});
+  });
+}
+</script>`;
 
 function buildIndex() {
   let html = read('src/Index.html');
@@ -181,7 +196,10 @@ var CDN_CACHE = 'attendance-cdn';
 var FILES = ${JSON.stringify(files)};
 
 self.addEventListener('install', function (event) {
-  event.waitUntil(caches.open(CACHE).then(function (cache) { return cache.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  // cache: 'reload' = 브라우저가 기억해 둔 옛 파일(HTTP 캐시) 말고 꼭 새로 받는다.
+  event.waitUntil(caches.open(CACHE).then(function (cache) {
+    return cache.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (event) {
@@ -195,6 +213,16 @@ self.addEventListener('fetch', function (event) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin === self.location.origin) {
+    // 서버 주소(config.js)는 인터넷 먼저, 안 되면 캐시. 주소를 바꾸면 바로 반영되게.
+    if (url.pathname.slice(-10) === '/config.js') {
+      event.respondWith(caches.open(CACHE).then(function (cache) {
+        return fetch(req, { cache: 'no-store' }).then(function (res) {
+          if (res && res.ok) cache.put('config.js', res.clone());
+          return res;
+        }).catch(function () { return cache.match('config.js', { ignoreSearch: true }); });
+      }));
+      return;
+    }
     // 같은 사이트: 캐시 먼저. 화면 주소(?page=…)는 index.html 하나로 본다.
     var key = req.mode === 'navigate' ? 'index.html' : req;
     event.respondWith(caches.open(CACHE).then(function (cache) {

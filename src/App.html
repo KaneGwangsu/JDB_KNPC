@@ -82,8 +82,12 @@ function fetchServerOnce(name, args) {
   });
 }
 
+var MISSING_SERVER_MESSAGE = '새 버전으로 바꾸는 중이에요. 앱(창)을 닫았다가 다시 열어 주세요.';
+
 function callServerOnce(name, args) {
   if (usesFetchApi()) return fetchServerOnce(name, args);
+  // PWA인데 서버 주소(config.js)를 못 읽은 경우: google.script.run이 없다.
+  if (!(window.google && window.google.script && window.google.script.run)) return Promise.reject(new Error(MISSING_SERVER_MESSAGE));
   return new Promise(function (resolve, reject) {
     var finished = false;
     var finish = function (fn, value) {

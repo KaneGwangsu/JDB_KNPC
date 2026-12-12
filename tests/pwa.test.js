@@ -77,3 +77,16 @@ test('PWA 화면: 설치용 태그와 manifest, 비밀번호 없음', () => {
   }
   assert.match(fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8'), /var VERSION = '[0-9a-f]{12}'/);
 });
+
+test('옛 화면이 남지 않게: 새로 받기, 서버 주소는 인터넷 먼저, 새 버전이면 한 번 새로 고침', () => {
+  const sw = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes("cache: 'reload'"), '설치할 때 HTTP 캐시를 쓰지 않음');
+  assert.ok(sw.includes("url.pathname.slice(-10) === '/config.js'") && sw.includes("cache: 'no-store'"), 'config.js는 인터넷 먼저');
+  new Function(sw);
+  const html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
+  assert.ok(html.includes("addEventListener('controllerchange'") && html.includes('reg.update()'));
+});
+
+test('서버 주소도 google.script.run도 없으면 알기 쉬운 문구 (google is not defined 대신)', async () => {
+  await assert.rejects(V.callServerOnce('getAppInfo', ['']), { message: V.MISSING_SERVER_MESSAGE });
+});
