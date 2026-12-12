@@ -194,3 +194,18 @@ test('historyNeedsFetch: 5분 안에 받은 기록은 다시 받지 않는다 (�
   assert.equal(V.historyNeedsFetch({ at: now - 6 * 60000, data: {} }, now, false), true);
   assert.equal(V.historyNeedsFetch({ at: now - 60000, data: {} }, now, true), true);
 });
+test('nameMatches: 초성만, 초성과 글자 섞어서, 이름 중간부터도 찾는다', () => {
+  assert.equal(V.nameMatches('강현성', 'ㄱㅎㅅ'), true);
+  assert.equal(V.nameMatches('강현성', 'ㅎㅅ'), true);
+  assert.equal(V.nameMatches('강현성', '강ㅎ'), true);
+  assert.equal(V.nameMatches('강현성', 'ㄱ현'), true);
+  assert.equal(V.nameMatches('강현성', 'ㄱㅅ'), false);
+  assert.equal(V.nameMatches('김하윤', 'ㄲ'), false);
+  assert.equal(V.nameMatches('꼬마', 'ㄲ'), true);
+  assert.equal(V.nameMatches('강현성 (1학년)', '1학'), true);
+});
+test('bulkFilter: 초성으로도 거른다', () => {
+  const f = plain(V.bulkFilter(bulkClasses, 'ㄱㅎ'));
+  assert.deepEqual(f.map(c => c.members.map(m => m.학생ID)), [['S1', 'S2']]);
+  assert.deepEqual(plain(V.bulkFilter(bulkClasses, 'ㅂ ㄴ')).map(c => c.반), ['1학년 2반']);
+});

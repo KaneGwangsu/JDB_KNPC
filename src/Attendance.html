@@ -271,12 +271,39 @@ function bulkLocked(m) {
   return m.상태 === '출석' || m.상태 === '결석';
 }
 
+// 초성 찾기: 'ㄱㅎㅅ'로 '강현성'을, '김ㅅ'처럼 섞어서도 찾는다.
+var CHOSEONG = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+
+// 한글 한 글자의 초성(ㄱ~ㅎ). 한글 글자가 아니면 그 글자 그대로.
+function choseongOf(ch) {
+  var code = ch.charCodeAt(0) - 0xAC00;
+  if (code < 0 || code > 11171) return ch;
+  return CHOSEONG.charAt(Math.floor(code / 588));
+}
+
+// 이름 어딘가에 찾는 글자가 이어져 있으면 true. 찾는 글자가 초성이면 이름 글자의 초성과 비교한다.
+function nameMatches(name, query) {
+  var text = String(name || '');
+  var q = String(query || '');
+  if (!q) return true;
+  for (var start = 0; start + q.length <= text.length; start++) {
+    var ok = true;
+    for (var i = 0; i < q.length && ok; i++) {
+      var qc = q.charAt(i);
+      var nc = text.charAt(start + i);
+      ok = CHOSEONG.indexOf(qc) >= 0 ? choseongOf(nc) === qc : nc === qc;
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
 function bulkFilter(classes, query) {
-  var q = cleanTypedName(query);
+  var q = cleanTypedName(query).replace(/ /g, '');
   if (!q) return classes;
   return classes.map(function (c) {
     return Object.assign({}, c, {
-      members: c.members.filter(function (m) { return m.이름.indexOf(q) >= 0 || m.표시이름.indexOf(q) >= 0; }),
+      members: c.members.filter(function (m) { return nameMatches(m.이름, q) || nameMatches(m.표시이름, q); }),
     });
   }).filter(function (c) { return c.members.length > 0; });
 }
@@ -493,7 +520,7 @@ var AttendanceView = (function () {
       '<p class="lead">온 사람의 출석만 눌러 주세요. 담임 선생님이 이미 저장한 칸은 바꿀 수 없어요.</p>' +
       '<select class="date-select bulk-date" data-act="bulk-date" aria-label="날짜">' + options + '</select>' +
       (bulk.data.excluded ? '<p class="notice">' + esc(excludedMessage(bulk.data.excluded)) + '</p>' : '') +
-      '<input class="reason bulk-search" type="search" placeholder="이름 찾기" data-act="bulk-search" value="' + esc(bulk.query) + '" aria-label="이름 찾기">' +
+      '<input class="reason bulk-search" type="search" placeholder="이름 찾기 (초성도 돼요: ㄱㅎㅅ)" data-act="bulk-search" value="' + esc(bulk.query) + '" aria-label="이름 찾기">' +
       '<p class="counts"><span id="bulk-picked" class="count-present"></span></p>' +
       '<div id="bulk-list"></div>' +
       '<div class="savebar"><div class="savebar-inner">' +
