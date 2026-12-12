@@ -2,12 +2,14 @@
 // 글쓴 휴대폰은 화면이 만든 기기 번호(deviceKey)로 알아본다. 시트에는 번호 대신 서명(작성키)만 적는다.
 // 사진은 화면에서 줄여(큰 사진 1600px, 작은 사진 480px JPEG) base64로 보내고, 서버는 드라이브 폴더에 둔다.
 // 사진 주소를 공개하지 않고 getBoardPhotos로 비밀번호를 확인한 뒤에만 내려보낸다.
-// 첨부 파일(PDF·워드·한글 등)도 같은 폴더에 두고 getBoardFile로 내려보낸다. 종류는 확장자로 서버가 정한다.
+// 첨부 파일(PDF·워드·한글·HTML 등)도 같은 폴더에 두고 getBoardFile로 내려보낸다. 종류는 확장자로 서버가 정한다.
+// HTML은 화면이 막아 둔 틀(sandbox iframe) 안에서만 미리 보여 준다.
 //
 // 빠르게: 글 목록은 서버에 10분 기억하고(쓰면 바로 지움), 작은 사진은 6시간 기억한다.
 // 사진은 여러 장을 한 번에 받는다(서버를 부를 때마다 1~2초씩 걸리기 때문).
 
 var PHOTO_MAX_CHARS = { full: 2000000, thumb: 150000 };
+var BOARD_FILE_KINDS_TEXT = 'PDF, 워드, 한글(hwp·hwpx 등), 엑셀, 파워포인트, txt, HTML';
 // 한 번에 올리는 첨부 파일 합계 (base64 글자). 구글 서버가 한 번에 받는 크기 안에 들게.
 var FILE_UPLOAD_MAX_CHARS = 28000000;
 var PHOTO_CACHE_SECONDS = 21600;
@@ -116,7 +118,7 @@ function checkUploadFiles_(list) {
   return list.map(function (f) {
     var name = cleanName_(f && f.name).replace(/[\/:*?"<>|]/g, '_');
     var ext = boardFileType(name);
-    if (!ext) throw new Error((name || '파일') + ': PDF, 워드, 한글, 엑셀, 파워포인트, txt 파일만 올릴 수 있어요.');
+    if (!ext) throw new Error((name || '파일') + ': ' + BOARD_FILE_KINDS_TEXT + ' 파일만 올릴 수 있어요.');
     if (name.length > BOARD_LIMITS.fileName) throw new Error('파일 이름은 ' + BOARD_LIMITS.fileName + '자까지예요.');
     var data = String(f.data || '');
     if (!data || !/^[A-Za-z0-9+/=]+$/.test(data)) throw new Error(name + ': 파일을 읽지 못했어요.');

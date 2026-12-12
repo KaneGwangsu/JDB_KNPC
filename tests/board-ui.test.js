@@ -32,3 +32,18 @@ test('파일 종류와 크기 표시', () => {
   assert.equal(V.formatBytes(3000), '3KB');
   assert.equal(V.formatBytes(1500000), '1.4MB');
 });
+test('HTML·한글 파일 종류', () => {
+  for (const name of ['a.html', 'B.HTM', 'c.hwt', 'd.hml', 'e.cell', 'f.show', 'g.hwpx']) assert.ok(V.fileExt(name), name);
+  assert.ok(Array.from(V.BOARD_PREVIEW_TYPES).includes('html'));
+});
+test('htmlCharset: meta charset을 읽고, 없으면 utf-8', () => {
+  assert.equal(V.htmlCharset('<meta charset="EUC-KR">'), 'euc-kr');
+  assert.equal(V.htmlCharset('<meta http-equiv="Content-Type" content="text/html; charset=ks_c_5601-1987">'), 'ks_c_5601-1987');
+  assert.equal(V.htmlCharset('<html><body>안녕'), 'utf-8');
+});
+test('HTML 미리 보기 틀은 앱의 저장소에 닿지 못한다 (allow-same-origin 없음)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'Board.html'), 'utf8');
+  const sandbox = /class="html-preview-frame"[^>]*sandbox="([^"]*)"/.exec(src);
+  assert.ok(sandbox, 'sandbox 속성');
+  assert.ok(!sandbox[1].includes('allow-same-origin'));
+});

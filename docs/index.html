@@ -390,6 +390,14 @@
   .lightbox-next { right: 8px; top: 50%; transform: translateY(-50%); }
   .lightbox-btn[hidden] { display: none; }
   body.no-scroll { overflow: hidden; }
+  .file-tag { flex: none; padding: 2px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: 0.7rem; font-weight: 700; }
+  .file-html, .file-htm { background: #6b4fd8; }
+  .file-hwt, .file-hml { background: #1aa0c8; } .file-cell { background: #1f9254; } .file-show { background: #e0692a; }
+  .html-preview { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--surface); }
+  .html-preview[hidden] { display: none; }
+  .html-preview-bar { display: flex; align-items: center; gap: 4px; padding: calc(4px + env(safe-area-inset-top)) 8px 4px 16px; border-bottom: 1px solid var(--line); }
+  .html-preview-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  .html-preview-frame { flex: 1; width: 100%; border: 0; background: #fff; }
   .grade-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .grade-count { display: flex; flex-direction: column; align-items: center; padding: 12px 8px; border-radius: 16px; background: var(--surface); }
   .grade-count b { font-size: 1.2rem; }
@@ -3723,7 +3731,8 @@ var AdminView = (function () {
   <script>
 // 게시판(?page=board): 위쪽 탭(전체 공지 = 모두 한꺼번에 / 교사 공지 / 행정 공지)으로 글을 걸러 본다.
 // 첫 화면 비밀번호가 있으면 누구나 쓴다. 자기 휴대폰으로 쓴 글은 고칠 수 있고, 지우기는 관리자만 한다.
-// 사진과 함께 PDF·워드·한글·엑셀·파워포인트·txt 파일을 붙일 수 있다(글마다 5개, 하나에 10MB).
+// 사진과 함께 PDF·워드·한글·엑셀·파워포인트·txt·HTML 파일을 붙일 수 있다(글마다 5개, 하나에 10MB).
+// HTML 파일은 누르면 화면 안에서 미리 본다(스크립트는 막아 둔 틀 안에서만 돈다).
 // 사진은 올리기 전에 휴대폰에서 줄이고, 볼 때는 서버에서 비밀번호를 확인한 뒤 받아 온다. 누르면 크게 보인다.
 // 빠르게: 지난번 글 목록과 작은 사진을 휴대폰에 저장해 두고 먼저 보여 준 뒤, 새 목록을 받아 바꾼다.
 
@@ -3739,8 +3748,14 @@ var BOARD_PHOTO_THUMB = { max: 480, quality: 0.72 };
 var BOARD_MAX_PHOTOS = 10;
 var BOARD_MAX_FILES = 5;
 var BOARD_FILE_MAX_BYTES = 10 * 1024 * 1024;
-var BOARD_FILE_ACCEPT = '.pdf,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.ppt,.pptx,.txt';
-var BOARD_FILE_ICONS = { pdf: 'PDF', doc: 'W', docx: 'W', hwp: '한', hwpx: '한', xls: 'X', xlsx: 'X', ppt: 'P', pptx: 'P', txt: 'T' };
+// 파일 고르기 창은 종류로 거르지 않는다. 안드로이드는 hwp처럼 잘 모르는 종류를 거르면 아예 안 보여 주기 때문.
+// 고른 뒤에 확장자로 확인한다(서버도 다시 확인).
+var BOARD_FILE_ICONS = {
+  pdf: 'PDF', doc: 'W', docx: 'W', hwp: '한', hwpx: '한', hwt: '한', hml: '한', cell: '셀', show: '쇼',
+  xls: 'X', xlsx: 'X', ppt: 'P', pptx: 'P', txt: 'T', html: '</>', htm: '</>',
+};
+var BOARD_FILE_KINDS_TEXT = 'PDF, 워드, 한글(hwp·hwpx 등), 엑셀, 파워포인트, txt, HTML';
+var BOARD_PREVIEW_TYPES = ['html', 'htm'];
 var BOARD_FILTERS = [
   { id: 'all', label: '전체 공지' },
   { id: '교사', label: '교사 공지' },
@@ -3797,11 +3812,75 @@ function readFileBase64(file) {
   });
 }
 
-// 받은 파일을 휴대폰·컴퓨터에 저장(또는 열기)
-function saveBase64File(name, mime, data) {
+// base64 → 바이트
+function base64Bytes(data) {
   var text = atob(data);
   var bytes = new Uint8Array(text.length);
   for (var i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
+
+// HTML 파일의 글자 인코딩: 앞부분의 <meta charset> 또는 content="...charset=..."를 보고, 없으면 utf-8.
+function htmlCharset(head) {
+  var m = /charset\s*=\s*["']?\s*([A-Za-z0-9_\-]+)/i.exec(String(head || ''));
+  return m ? m[1].toLowerCase() : 'utf-8';
+}
+
+// 바이트로 받은 HTML을 글자로. 모르는 인코딩이면 utf-8로 읽는다.
+function decodeHtml(bytes) {
+  var head = '';
+  for (var i = 0; i < Math.min(bytes.length, 2048); i++) head += String.fromCharCode(bytes[i]);
+  var charset = htmlCharset(head);
+  try { return new TextDecoder(charset).decode(bytes); } catch (e) { return new TextDecoder('utf-8').decode(bytes); }
+}
+
+// HTML 미리 보기. sandbox에 allow-same-origin을 주지 않아, 그 안의 스크립트는 이 앱의 저장소·열쇠에 닿지 못한다.
+var HtmlPreview = (function () {
+  var box = null;
+  var current = null;
+  function el() {
+    if (box) return box;
+    box = document.createElement('div');
+    box.className = 'html-preview';
+    box.hidden = true;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.innerHTML = '<div class="html-preview-bar"><span class="html-preview-name"></span>' +
+      '<button type="button" class="btn btn-text" data-hp="save">내려받기</button>' +
+      '<button type="button" class="btn btn-text" data-hp="close" aria-label="닫기">닫기</button></div>' +
+      '<iframe class="html-preview-frame" title="HTML 미리 보기" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>';
+    box.addEventListener('click', function (event) {
+      var act = event.target.getAttribute('data-hp');
+      if (act === 'close') close();
+      else if (act === 'save' && current) saveBase64File(current.name, current.mime, current.data);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (!box.hidden && event.key === 'Escape') close();
+    });
+    document.body.appendChild(box);
+    return box;
+  }
+  function open(file) {
+    current = file;
+    var root = el();
+    root.querySelector('.html-preview-name').textContent = file.name;
+    root.querySelector('iframe').srcdoc = decodeHtml(base64Bytes(file.data));
+    root.hidden = false;
+    document.body.classList.add('no-scroll');
+  }
+  function close() {
+    if (!box) return;
+    box.hidden = true;
+    box.querySelector('iframe').srcdoc = '';
+    current = null;
+    document.body.classList.remove('no-scroll');
+  }
+  return { open: open, close: close };
+})();
+
+// 받은 파일을 휴대폰·컴퓨터에 저장(또는 열기)
+function saveBase64File(name, mime, data) {
+  var bytes = base64Bytes(data);
   var url = URL.createObjectURL(new Blob([bytes], { type: mime }));
   var link = document.createElement('a');
   link.href = url;
@@ -4062,9 +4141,12 @@ var BoardView = (function () {
   function filesHtml(post) {
     if (!post.파일 || !post.파일.length) return '';
     return '<ul class="post-files">' + post.파일.map(function (f) {
+      var preview = BOARD_PREVIEW_TYPES.indexOf(fileExt(f.name)) >= 0;
       return '<li><button type="button" class="post-file" data-act="download" data-id="' + esc(f.id) + '">' +
         '<span class="file-icon file-' + esc(fileExt(f.name) || 'etc') + '">' + esc(BOARD_FILE_ICONS[fileExt(f.name)] || '파일') + '</span>' +
-        '<span class="file-name">' + esc(f.name) + '</span><span class="file-size">' + esc(formatBytes(f.size)) + '</span></button></li>';
+        '<span class="file-name">' + esc(f.name) + '</span>' +
+        (preview ? '<span class="file-tag">미리 보기</span>' : '') +
+        '<span class="file-size">' + esc(formatBytes(f.size)) + '</span></button></li>';
     }).join('') + '</ul>';
   }
 
@@ -4140,10 +4222,10 @@ var BoardView = (function () {
       (photos ? '<div class="draft-photos">' + photos + '</div>' : '') +
       (count < BOARD_MAX_PHOTOS ? '<label class="btn btn-block admin-gap photo-pick">+ 사진 더하기' +
         '<input type="file" accept="image/*" multiple data-act="pick-photos" hidden></label>' : '') +
-      '<p class="admin-label">파일 <span class="admin-sub">(' + fileCount + '/' + BOARD_MAX_FILES + ' · PDF, 워드, 한글, 엑셀, 파워포인트 · 하나에 10MB까지)</span></p>' +
+      '<p class="admin-label">파일 <span class="admin-sub">(' + fileCount + '/' + BOARD_MAX_FILES + ' · PDF, 워드, 한글, 엑셀, 파워포인트, HTML · 하나에 10MB까지)</span></p>' +
       (files ? '<ul class="draft-files">' + files + '</ul>' : '') +
       (fileCount < BOARD_MAX_FILES ? '<label class="btn btn-block admin-gap photo-pick">+ 파일 더하기' +
-        '<input type="file" accept="' + BOARD_FILE_ACCEPT + '" multiple data-act="pick-files" hidden></label>' : '') +
+        '<input type="file" multiple data-act="pick-files" hidden></label>' : '') +
       '<div class="board-actions admin-gap">' +
       '<button type="button" class="btn" data-act="cancel-edit">취소</button>' +
       '<button type="button" class="btn btn-primary" data-act="save-post"' + (busy ? ' disabled' : '') + '>' + esc(busy || '올리기') + '</button></div>';
@@ -4242,7 +4324,7 @@ var BoardView = (function () {
     var room = BOARD_MAX_FILES - draft.keepFiles.length - draft.addFiles.length;
     var problems = [];
     files = files.filter(function (f) {
-      if (!fileExt(f.name)) { problems.push(f.name + ': PDF, 워드, 한글, 엑셀, 파워포인트, txt 파일만 올릴 수 있어요.'); return false; }
+      if (!fileExt(f.name)) { problems.push(f.name + ': ' + BOARD_FILE_KINDS_TEXT + ' 파일만 올릴 수 있어요.'); return false; }
       if (f.size > BOARD_FILE_MAX_BYTES) { problems.push(f.name + ': 파일 하나는 10MB까지예요.'); return false; }
       return true;
     });
@@ -4261,7 +4343,7 @@ var BoardView = (function () {
     });
   }
 
-  // 파일 줄에 "받는 중…"을 보이고, 받으면 저장(또는 열기)한다.
+  // 파일 줄에 "받는 중…"을 보이고, 받으면 저장(또는 열기)한다. HTML은 화면 안에서 미리 본다.
   function downloadFile(id, button) {
     if (button.disabled) return;
     var label = button.querySelector('.file-size');
@@ -4274,7 +4356,8 @@ var BoardView = (function () {
     };
     callServer('getBoardFile', adminKey.get(), id).then(function (got) {
       done();
-      saveBase64File(got.name, got.mime, got.data);
+      if (BOARD_PREVIEW_TYPES.indexOf(fileExt(got.name)) >= 0) HtmlPreview.open(got);
+      else saveBase64File(got.name, got.mime, got.data);
     }, function (err) {
       done();
       fail(err);

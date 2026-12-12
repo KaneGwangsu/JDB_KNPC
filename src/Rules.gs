@@ -555,7 +555,7 @@ function planBulkPresent(p) {
 // 글마다 구분이 '교사'(교사 공지) 또는 '행정'(행정 공지)이고, 화면은 이 구분으로 걸러 본다.
 // 첫 화면 비밀번호가 있으면 누구나 읽고 쓴다. 글은 쓴 휴대폰(작성키)이나 관리자가 고치고, 지우기는 관리자만 한다.
 // 사진 칸은 "큰사진ID:작은사진ID"를 쉼표로 이은 글자다. 사진 파일은 구글 드라이브 폴더에 있다.
-// 파일 칸은 "파일ID:이름(%인코딩):바이트"를 쉼표로 이은 글자다 (PDF, 워드, 한글, 엑셀, 파워포인트, txt).
+// 파일 칸은 "파일ID:이름(%인코딩):바이트"를 쉼표로 이은 글자다 (PDF, 워드, 한글·한셀·한쇼, 엑셀, 파워포인트, txt, HTML).
 
 var BOARD_KINDS = ['교사', '행정'];
 var BOARD_LIMITS = { author: 20, title: 100, body: 5000, photos: 10, files: 5, fileBytes: 10 * 1024 * 1024, fileName: 100 };
@@ -565,11 +565,17 @@ var BOARD_FILE_TYPES = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   hwp: 'application/x-hwp',
   hwpx: 'application/hwp+zip',
+  hwt: 'application/x-hwt',
+  hml: 'application/x-hwpml',
+  cell: 'application/x-hcell',
+  show: 'application/x-hshow',
   xls: 'application/vnd.ms-excel',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: 'application/vnd.ms-powerpoint',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   txt: 'text/plain',
+  html: 'text/html',
+  htm: 'text/html',
 };
 
 // 파일 이름의 확장자(소문자). 받는 종류가 아니면 ''.

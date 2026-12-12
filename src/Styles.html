@@ -374,6 +374,14 @@
   .lightbox-next { right: 8px; top: 50%; transform: translateY(-50%); }
   .lightbox-btn[hidden] { display: none; }
   body.no-scroll { overflow: hidden; }
+  .file-tag { flex: none; padding: 2px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: 0.7rem; font-weight: 700; }
+  .file-html, .file-htm { background: #6b4fd8; }
+  .file-hwt, .file-hml { background: #1aa0c8; } .file-cell { background: #1f9254; } .file-show { background: #e0692a; }
+  .html-preview { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--surface); }
+  .html-preview[hidden] { display: none; }
+  .html-preview-bar { display: flex; align-items: center; gap: 4px; padding: calc(4px + env(safe-area-inset-top)) 8px 4px 16px; border-bottom: 1px solid var(--line); }
+  .html-preview-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  .html-preview-frame { flex: 1; width: 100%; border: 0; background: #fff; }
   .grade-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .grade-count { display: flex; flex-direction: column; align-items: center; padding: 12px 8px; border-radius: 16px; background: var(--surface); }
   .grade-count b { font-size: 1.2rem; }

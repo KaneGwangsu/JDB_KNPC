@@ -150,3 +150,12 @@ test('파일 이름의 쉼표·콜론도 그대로 남는다', () => {
   assert.equal(R.boardFileType('A.PDF'), 'pdf');
   assert.equal(R.boardFileType('a.exe'), '');
 });
+
+test('HTML과 한글 계열 파일도 올리고, HTML은 text/html로 내려보낸다', () => {
+  const ctx = fresh();
+  const files = [{ name: '안내.html', data: 'PGgxPg==' }, { name: '양식.hwt', data: 'QUJD' }, { name: '표.cell', data: 'QUJD' }, { name: '발표.show', data: 'QUJD' }];
+  ctx.saveBoardPost(ctx.T.member, post({ addFiles: files }), PHONE_A);
+  const list = posts(ctx, ctx.T.member)[0].파일;
+  assert.deepEqual(list.map(f => f.name), ['안내.html', '양식.hwt', '표.cell', '발표.show']);
+  assert.equal(plain(ctx.getBoardFile(ctx.T.member, list[0].id)).mime, 'text/html');
+});
