@@ -1354,6 +1354,18 @@ function getAppInfo(token) {
   };
 }
 
+// 학년도 시작 전(새 명단을 넣고 시작주일이 아직 안 온 때): 반 명단만 보여 준다. 출석·사유는 없다. (2026-12-22 사용자 결정)
+function getClassPreview(token, classKey) {
+  requireMember_(token);
+  var cls = findClass_(classKey);
+  var start = readSettings_().시작주일;
+  if (!isSundayKey(start)) throw new Error('설정 탭의 시작주일을 확인해 주세요.');
+  var members = addDisplayNames(rosterAt(rosterData_(), classKey, start)).map(function (m) {
+    return { 학생ID: m.학생ID, 이름: m.이름, 표시이름: m.표시이름, 구분: m.구분 };
+  });
+  return { 반: cls.반, 담당교사: cls.담당교사, 날짜: start, members: members };
+}
+
 function getClassSheet(token, classKey, dateKey) {
   requireMember_(token);
   var cls = findClass_(classKey);
@@ -2226,7 +2238,7 @@ function menuLoadTestData() {
 
 var API_ACTIONS = [
   'adminLogin',
-  'getAppInfo', 'getClassSheet', 'saveClassSheet', 'addNewFriend', 'getClassHistory',
+  'getAppInfo', 'getClassSheet', 'saveClassSheet', 'addNewFriend', 'getClassHistory', 'getClassPreview',
   'getAllClassesSheet', 'saveBulkAttendance',
   'getDashboardData', 'getAbsenceReasons',
   'getAdminData', 'adminAddPerson', 'adminMovePerson', 'adminRemovePerson', 'adminRestorePerson', 'adminRenamePerson',

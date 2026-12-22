@@ -209,3 +209,9 @@ test('bulkFilter: 초성으로도 거른다', () => {
   assert.deepEqual(f.map(c => c.members.map(m => m.학생ID)), [['S1', 'S2']]);
   assert.deepEqual(plain(V.bulkFilter(bulkClasses, 'ㅂ ㄴ')).map(c => c.반), ['1학년 2반']);
 });
+test('upcomingStart: 출석 주일이 아직 없고 시작주일이 있으면 그 날짜 (명단만 보기)', () => {
+  assert.equal(V.upcomingStart({ sundays: [], 시작주일: '2027-01-03' }), '2027-01-03');
+  assert.equal(V.upcomingStart({ sundays: ['2027-01-03'], 시작주일: '2027-01-03' }), '');
+  assert.equal(V.upcomingStart({ sundays: [], 시작주일: '' }), '');
+  assert.match(V.previewNotice('2027-01-03'), /^1월 3일 \(주일\)부터 출석을 입력할 수 있어요/);
+});

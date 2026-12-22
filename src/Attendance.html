@@ -63,6 +63,16 @@ function progressText(counts) {
   return { present: counts.출석, total: total, pct: total ? Math.round(counts.출석 / total * 100) : 0 };
 }
 
+// 학년도 시작 전이면 그 시작주일('YYYY-MM-DD'), 아니면 ''. 이때는 반 명단만 볼 수 있다.
+function upcomingStart(info) {
+  if (!info || (info.sundays && info.sundays.length)) return '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(info.시작주일 || '')) ? info.시작주일 : '';
+}
+
+function previewNotice(start) {
+  return formatSundayLabel(start) + '부터 출석을 입력할 수 있어요. 지금은 반 명단만 볼 수 있어요.';
+}
+
 function memberTag(m) {
   if (m.구분 === '담임교사') return '담임';
   if (m.예외) return '예외';
@@ -377,7 +387,9 @@ var AttendanceView = (function () {
     sheet = null;
     bulk = null;
     app().className = 'app';
-    var html = '<h1>중등부 출석부</h1><p class="lead">내 반을 눌러 주세요</p>';
+    var upcoming = upcomingStart(info);
+    var html = '<h1>중등부 출석부</h1><p class="lead">내 반을 눌러 주세요</p>' +
+      (upcoming ? '<p class="notice">' + esc(previewNotice(upcoming)) + '</p>' : '');
     groupClasses(info.classes).forEach(function (group) {
       html += '<h2 class="group-title">' + esc(group.title) + '</h2><div class="class-grid">';
       group.items.forEach(function (c) {
@@ -387,7 +399,7 @@ var AttendanceView = (function () {
       });
       html += '</div>';
     });
-    html += '<button type="button" class="btn btn-block bulk-open" data-act="bulk-open">전체 반 출석 체크 (행정팀)</button>';
+    if (!upcoming) html += '<button type="button" class="btn btn-block bulk-open" data-act="bulk-open">전체 반 출석 체크 (행정팀)</button>';
     app().innerHTML = html;
     window.scrollTo(0, 0);
   }
@@ -872,7 +884,10 @@ var AttendanceView = (function () {
     var target = event.target.closest('button');
     if (!target || target.disabled) return;
     var picked = target.getAttribute('data-class');
-    if (picked) { openSheet(picked, info.defaultSunday); return; }
+    if (picked) {
+      if (upcomingStart(info)) openPreview(picked); else openSheet(picked, info.defaultSunday);
+      return;
+    }
     var act = target.getAttribute('data-act');
     var at = info && date ? info.sundays.indexOf(date) : -1;
     if (act === 'retry' && retryAction) retryAction();
@@ -971,9 +986,57 @@ var AttendanceView = (function () {
   }
 
   // 앱 정보로 첫 화면을 연다: 지난번 반이 있으면 그 반, 없으면 반 고르기.
+  // 학년도 시작 전: 반 명단만 보기
+  function openPreview(nextClass) {
+    hideError();
+    store.set(LAST_CLASS_KEY, nextClass);
+    classKey = nextClass;
+    members = [];
+    snapshot = [];
+    sheet = null;
+    var token = ++loadToken;
+    renderLoading();
+    callServer('getClassPreview', adminKey.get(), nextClass).then(function (result) {
+      if (token !== loadToken) return;
+      renderPreview(result);
+    }, function (err) {
+      if (token !== loadToken) return;
+      if (handleRelogin(err)) return;
+      if (/없는 반이에요/.test(err.message)) {
+        store.set(LAST_CLASS_KEY, '');
+        renderClassPicker();
+        showError(err.message);
+        return;
+      }
+      renderMessage(err.message, function () { openPreview(nextClass); });
+    });
+  }
+
+  function renderPreview(result) {
+    app().className = 'app';
+    var students = result.members.filter(function (m) { return m.구분 === '학생'; }).length;
+    var html = '<div class="sheet-head"><h1 class="sheet-title">' + esc(result.반) +
+      ' <span class="sheet-teacher">· ' + esc(result.담당교사) + '</span></h1>' +
+      '<button type="button" class="btn btn-text" data-act="change-class">반 바꾸기</button></div>' +
+      '<p class="notice">' + esc(previewNotice(result.날짜)) + '</p>' +
+      '<p class="counts">학생 ' + students + '명</p>';
+    html += result.members.length ? '<ul class="student-list preview-list">' + result.members.map(function (m) {
+      var tag = memberTag(m);
+      return '<li class="student"><div class="student-row"><div class="student-name">' + esc(m.표시이름) +
+        (tag ? '<span class="student-tag tag-teacher">' + esc(tag) + '</span>' : '') + '</div></div></li>';
+    }).join('') + '</ul>' : '<p class="empty">아직 이 반에 학생이 없어요</p>';
+    app().innerHTML = html;
+    window.scrollTo(0, 0);
+  }
+
   function route(early, guess, last) {
     if (!info.classes.length) { renderMessage('아직 명단이 없어요. 관리자에게 알려 주세요.'); return; }
-    if (!info.sundays.length) { renderMessage('아직 출석을 받을 주일이 없어요.'); return; }
+    if (!info.sundays.length) {
+      if (!upcomingStart(info)) { renderMessage('아직 출석을 받을 주일이 없어요.'); return; }
+      var waiting = pickStartClass(last, info.classes);
+      if (waiting) openPreview(waiting); else renderClassPicker();
+      return;
+    }
     var first = pickStartClass(last, info.classes);
     if (first) openSheet(first, info.defaultSunday, early && first === last && guess === info.defaultSunday ? early : null);
     else renderClassPicker();

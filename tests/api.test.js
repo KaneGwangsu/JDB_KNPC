@@ -139,3 +139,16 @@ test('출석 화면 함수는 첫 화면 열쇠가 없으면 막는다', () => {
   }
   assert.ok(plain(ctx.getAppInfo(ctx.adminLogin('e1').token)).classes.length > 0);
 });
+test('getClassPreview: 학년도 시작 전에도 시작주일 기준 반 명단만 준다 (출석·사유 없음)', () => {
+  const ctx = fresh();
+  ctx.writeSettings_({ 시작주일: '2026-11-01' });
+  const p = plain(ctx.getClassPreview('1학년 1반'));
+  assert.equal(p.날짜, '2026-11-01');
+  assert.equal(p.반, '1학년 1반');
+  assert.equal(p.members[0].구분, '담임교사');
+  assert.ok(p.members.length > 1);
+  for (const m of p.members) assert.deepEqual(Object.keys(m).sort(), ['구분', '이름', '표시이름', '학생ID'].sort());
+  assert.throws(() => ctx.getClassPreview('9학년 9반'), /없는 반이에요/);
+  const info = plain(ctx.getAppInfo());
+  assert.deepEqual(info.sundays, []);
+});
