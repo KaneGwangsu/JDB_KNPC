@@ -85,8 +85,17 @@ function isGradeClass_(className) {
   return /^\d+반$/.test(className);
 }
 
+// 학년을 적으면 학년마다 따로 서는 반 (2027년부터 성경고사반이 1·2학년에 따로 있다. 2026-12-22 사용자 결정).
+// 학년을 비우면 예전처럼 학년과 상관없는 반 하나다. 새친구반·행정/찬양팀은 늘 하나.
+var PER_GRADE_CLASSES = ['성경고사반'];
+
+// 이 줄의 반이 학년별 반인가 (숫자 반, 또는 학년을 적은 성경고사반)
+function isPerGradeClass_(grade, className) {
+  return isGradeClass_(className) || (!!grade && PER_GRADE_CLASSES.indexOf(className) >= 0);
+}
+
 function classKeyOf(grade, className) {
-  return isGradeClass_(className) ? grade + ' ' + className : className;
+  return isPerGradeClass_(grade, className) ? grade + ' ' + className : className;
 }
 
 function validateRosterHeader(headers) {
@@ -96,8 +105,16 @@ function validateRosterHeader(headers) {
     .map(function (h) { return "열 이름이 달라요: '" + h + "' 열이 없어요"; });
 }
 
+// 구분·이름을 비우고 반·담당교사만 적은 줄: 아직 학생이 없는 반을 만든다 (예: 새친구반). 2026-12-22
+function isClassOnlyRow_(r) {
+  return !r.구분 && !r.이름 && !!r.반 && !!r.담당교사;
+}
+
 function rowErrors_(r, line) {
   var errors = [];
+  if (isClassOnlyRow_(r)) {
+    return isGradeClass_(r.반) && !r.학년 ? [line + '번째 줄: ' + r.반 + '은 학년이 필요해요'] : [];
+  }
   if (!r.이름) errors.push(line + '번째 줄: 이름이 비어 있어요');
   if (r.구분 === TEACHER_KIND) return [line + '번째 줄: 담임교사는 담당교사 열에서 자동으로 만들어져요'];
   if (UPLOAD_KINDS.indexOf(r.구분) < 0) errors.push(line + "번째 줄: 구분은 '학생' 또는 '행정교사'여야 해요");
@@ -111,13 +128,14 @@ function pad4_(n) {
   return ('000' + n).slice(-4);
 }
 
-// 반 순서: 학년별 반(학년, 반 번호 순) → 학년과 상관없는 학생 반 → 행정교사 반 (뒤의 둘은 처음 나온 순)
+// 반 순서: 학년별 반(학년, 반 번호 순, 그 학년의 성경고사반은 맨 뒤) → 학년과 상관없는 학생 반 → 행정교사 반 (뒤의 둘은 처음 나온 순)
 function compareClasses_(a, b) {
   if (a.rank !== b.rank) return a.rank - b.rank;
   if (a.rank === 0) {
     var g = GRADES.indexOf(a.학년) - GRADES.indexOf(b.학년);
     if (g !== 0) return g;
-    return parseInt(a.반이름, 10) - parseInt(b.반이름, 10);
+    var num = function (c) { return isGradeClass_(c.반이름) ? parseInt(c.반이름, 10) : 1000; };
+    return (num(a) - num(b)) || (a.first - b.first);
   }
   return a.first - b.first;
 }
@@ -145,20 +163,21 @@ function buildRoster(rows, startSunday, stamp) {
     var c = byKey[r.key];
     if (!c) {
       c = byKey[r.key] = {
-        반: r.key, 학년: isGradeClass_(r.반) ? r.학년 : '', 반이름: r.반,
+        반: r.key, 학년: isPerGradeClass_(r.학년, r.반) ? r.학년 : '', 반이름: r.반,
         teachers: [], hasStudent: false, first: order.length,
       };
       order.push(c);
     }
     if (r.담당교사 && c.teachers.indexOf(r.담당교사) < 0) c.teachers.push(r.담당교사);
-    if (r.구분 === '학생') c.hasStudent = true;
+    // 반만 만드는 줄도 학생 반으로 본다
+    if (r.구분 === '학생' || isClassOnlyRow_(r)) c.hasStudent = true;
   });
   order.forEach(function (c) {
     if (c.teachers.length > 1) errors.push(c.반 + ': 담당교사가 줄마다 달라요 (' + c.teachers.join(', ') + ')');
   });
   if (errors.length) return { errors: errors, classes: [], students: [], history: [] };
 
-  order.forEach(function (c) { c.rank = isGradeClass_(c.반이름) ? 0 : (c.hasStudent ? 1 : 2); });
+  order.forEach(function (c) { c.rank = c.학년 ? 0 : (c.hasStudent ? 1 : 2); });
   var classes = order.slice().sort(compareClasses_).map(function (c, i) {
     return {
       반: c.반, 학년: c.학년, 반이름: c.반이름, 담당교사: c.teachers[0] || '',
@@ -167,7 +186,7 @@ function buildRoster(rows, startSunday, stamp) {
   });
 
   var counts = { S: 0, T: 0 };
-  var students = valid.map(function (r) {
+  var students = valid.filter(function (r) { return !isClassOnlyRow_(r); }).map(function (r) {
     var prefix = r.구분 === '학생' ? 'S' : 'T';
     counts[prefix] += 1;
     return {

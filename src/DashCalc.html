@@ -76,7 +76,7 @@ function dcGroups(data) {
   var groups = [
     { id: 'students', label: '전체 학생', kind: 'all' },
     { id: 'teachers', label: '전체 담임교사', kind: 'all' },
-    { id: 'admin', label: '행정팀', kind: 'all' },
+    { id: 'admin', label: '행정/찬양팀', kind: 'all' },
   ];
   dcStudentGrades_(data).forEach(function (g) { groups.push({ id: 'g' + g, label: g + '학년 전체', kind: 'grade' }); });
   data.classes.forEach(function (c) {
@@ -310,7 +310,7 @@ function dcRosterView(data, view, weeks) {
   };
   var adminCard = function () {
     var people = data.roster.filter(function (p) { return p.role === '행정교사' && active(p); }).sort(byName);
-    return { id: 'admin', title: '행정팀', withClass: false, rows: plainRows(people) };
+    return { id: 'admin', title: '행정/찬양팀', withClass: false, rows: plainRows(people) };
   };
   var classCard = function (key) {
     var people = data.roster.filter(function (p) {

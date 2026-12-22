@@ -38,8 +38,8 @@ test('dcRange', () => {
 test('dcGroups', () => {
   const g = plain(C.dcGroups(data));
   assert.deepEqual(g.slice(0, 6).map(x => x.id), ['students', 'teachers', 'admin', 'g1', 'g2', 'g3']);
-  assert.deepEqual(g.slice(0, 4).map(x => x.label), ['전체 학생', '전체 담임교사', '행정팀', '1학년 전체']);
-  assert.ok(g.some(x => x.id === 'c:성경고사반' && x.kind === 'class'));
+  assert.deepEqual(g.slice(0, 4).map(x => x.label), ['전체 학생', '전체 담임교사', '행정/찬양팀', '1학년 전체']);
+  assert.ok(g.some(x => x.id === 'c:1학년 성경고사반' && x.kind === 'class'));
   assert.ok(!g.some(x => x.id === 'c:행정팀'));
 });
 test('dcWeeklyCounts: 묶음별 인원과 미입력, 제외', () => {

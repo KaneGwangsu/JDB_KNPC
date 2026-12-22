@@ -17,7 +17,7 @@ var DASH_SLOW_MS = 3000;
 var RATE_ROLES = [
   { id: '학생', label: '학생' },
   { id: '담임교사', label: '담임교사' },
-  { id: '행정교사', label: '행정팀' },
+  { id: '행정교사', label: '행정/찬양팀' },
 ];
 var ROLE_LABELS = { '학생': '학생', '담임교사': '담임', '행정교사': '행정교사' };
 
@@ -460,7 +460,7 @@ var DashboardView = (function () {
   function rosterHtml() {
     var d = state.data;
     var weeks = weeksNow();
-    var views = [{ id: 'all', label: '전체 (교사 현황과 모든 반)' }, { id: 'teachers', label: '교사별 출석 현황' }, { id: 'admin', label: '행정팀' }]
+    var views = [{ id: 'all', label: '전체 (교사 현황과 모든 반)' }, { id: 'teachers', label: '교사별 출석 현황' }, { id: 'admin', label: '행정/찬양팀' }]
       .concat(d.classes.filter(function (c) { return c.kind === '학생'; }).map(function (c) { return { id: c.key, label: c.key }; }));
     if (!views.some(function (v) { return v.id === state.rosterView; })) state.rosterView = 'all';
     var admin = !!state.reasons;
