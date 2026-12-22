@@ -777,6 +777,15 @@ var AttendanceView = (function () {
         showError(err.message);
         return;
       }
+      // 학년도가 아직 시작 전이면(저장해 둔 옛 정보로 연 경우) 새 정보를 받아 명단 보기로
+      if (/학년도 시작\(/.test(err.message)) {
+        callServer('getAppInfo', adminKey.get()).then(function (result) {
+          store.set(INFO_CACHE_KEY, JSON.stringify(result));
+          info = result;
+          route(null, localSunday(new Date()), store.get(LAST_CLASS_KEY));
+        }, function (e) { if (!handleRelogin(e)) renderMessage(e.message, start); });
+        return;
+      }
       renderMessage(err.message, function () { openSheet(nextClass, nextDate); });
     });
   }
@@ -1058,7 +1067,10 @@ var AttendanceView = (function () {
       route(null, guess, last);
       fresh.then(function (result) {
         var picking = !!app().querySelector('[data-act="bulk-open"]');
+        var wasUpcoming = upcomingStart(info);
         info = result;
+        // 저장해 둔 정보와 달리 학년도가 아직 시작 전이면(명단 교체 직후 등) 명단 보기로 다시 연다
+        if (upcomingStart(result) && !wasUpcoming && !dirty()) { route(null, guess, last); return; }
         if (picking) renderClassPicker();
       }, function (err) { handleRelogin(err); });
       return;
