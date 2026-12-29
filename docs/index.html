@@ -390,6 +390,12 @@
   .lightbox-next { right: 8px; top: 50%; transform: translateY(-50%); }
   .lightbox-btn[hidden] { display: none; }
   body.no-scroll { overflow: hidden; }
+  .practice { margin: 12px 0; }
+  .practice p { margin: 0; }
+  .practice .practice-note { margin-top: 6px; color: var(--muted); font-size: 0.8rem; }
+  .practice-on { padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+  .practice-actions { display: flex; gap: 8px; margin-top: 10px; }
+  .practice-actions .btn { flex: 1; }
   .file-tag { flex: none; padding: 2px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: 0.7rem; font-weight: 700; }
   .file-html, .file-htm { background: #6b4fd8; }
   .file-hwt, .file-hml { background: #1aa0c8; } .file-cell { background: #1f9254; } .file-show { background: #e0692a; }
@@ -1051,6 +1057,10 @@ function upcomingStart(info) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(info.시작주일 || '')) ? info.시작주일 : '';
 }
 
+function practiceNotice(day) {
+  return '연습 중이에요 · ' + formatSundayLabel(day) + '. 저장해도 출석률과 출석 현황에는 들어가지 않아요.';
+}
+
 function previewNotice(start) {
   return formatSundayLabel(start) + '부터 출석을 입력할 수 있어요. 지금은 반 명단만 볼 수 있어요.';
 }
@@ -1352,6 +1362,40 @@ var AttendanceView = (function () {
     return isDirty(members, snapshot);
   }
 
+  // ── 연습 입력: 학년도 시작 전에 관리자만. 새로 고치면 꺼진다. ──
+  var practiceOn = false;
+  var lastPreview = null;
+
+  // 명단만 볼 수 있는 때 (시작 전이고 연습 중이 아님)
+  function viewOnly() { return !!upcomingStart(info) && !practiceOn; }
+
+  // 고를 수 있는 주일. 연습 중이면 연습하는 주일 하나.
+  function openSundays() { return practiceOn ? [info.practice] : info.sundays; }
+
+  function practiceStartHtml() {
+    if (!viewOnly() || !info.practice) return '';
+    return '<div class="practice"><button type="button" class="btn btn-soft btn-block" data-act="practice-on">연습 입력 해보기</button>' +
+      '<p class="practice-note">관리자에게만 보여요. 실제처럼 저장해 볼 수 있고, 출석률에는 들어가지 않아요.</p></div>';
+  }
+
+  function practiceBarHtml() {
+    if (!practiceOn) return '';
+    return '<div class="practice practice-on"><p>' + esc(practiceNotice(info.practice)) + '</p><div class="practice-actions">' +
+      '<button type="button" class="btn" data-act="practice-clear">기록 지우기</button>' +
+      '<button type="button" class="btn" data-act="practice-off">연습 끝내기</button></div></div>';
+  }
+
+  function clearPractice() {
+    confirmDialog('연습으로 저장한 출석을 모두 지울까요?', '지우기', '돌아가기').then(function (ok) {
+      if (!ok) return;
+      hideError();
+      callServer('clearPractice', adminKey.get()).then(function (result) {
+        renderClassPicker();
+        showSaved(result.removed ? '연습 기록 ' + result.removed + '줄을 지웠어요' : '지울 연습 기록이 없어요');
+      }, function (err) { if (!handleRelogin(err)) showError(err.message); });
+    });
+  }
+
   function renderLoading() {
     app().innerHTML = '<p class="loading">불러오는 중…</p>';
   }
@@ -1369,9 +1413,10 @@ var AttendanceView = (function () {
     sheet = null;
     bulk = null;
     app().className = 'app';
-    var upcoming = upcomingStart(info);
+    var upcoming = viewOnly();
     var html = '<h1>중등부 출석부</h1><p class="lead">내 반을 눌러 주세요</p>' +
-      (upcoming ? '<p class="notice">' + esc(previewNotice(upcoming)) + '</p>' : '');
+      (upcoming ? '<p class="notice">' + esc(previewNotice(upcomingStart(info))) + '</p>' : '') +
+      practiceStartHtml() + practiceBarHtml();
     groupClasses(info.classes).forEach(function (group) {
       html += '<h2 class="group-title">' + esc(group.title) + '</h2><div class="class-grid">';
       group.items.forEach(function (c) {
@@ -1505,12 +1550,13 @@ var AttendanceView = (function () {
 
   function renderBulk() {
     app().className = 'app app-bulk';
-    var options = info.sundays.slice().reverse().map(function (d) {
+    var options = openSundays().slice().reverse().map(function (d) {
       return '<option value="' + d + '"' + (d === bulk.date ? ' selected' : '') + '>' + formatSundayLabel(d) + '</option>';
     }).join('');
     app().innerHTML =
       '<div class="sheet-head"><h1 class="sheet-title">전체 반 출석 체크</h1>' +
       '<button type="button" class="btn btn-text" data-act="bulk-back">반 선택으로</button></div>' +
+      (practiceOn ? '<p class="notice">' + esc(practiceNotice(info.practice)) + '</p>' : '') +
       '<p class="lead">온 사람의 출석만 눌러 주세요. 담임 선생님이 이미 저장한 칸은 바꿀 수 없어요.</p>' +
       '<select class="date-select bulk-date" data-act="bulk-date" aria-label="날짜">' + options + '</select>' +
       (bulk.data.excluded ? '<p class="notice">' + esc(excludedMessage(bulk.data.excluded)) + '</p>' : '') +
@@ -1541,7 +1587,7 @@ var AttendanceView = (function () {
         renderBulkList();
         showSaved('인터넷이 안 돼서 휴대폰에 보관했어요. 연결되면 저절로 보내요');
       };
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) { queue(); return; }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false && !practiceOn) { queue(); return; }
       bulk.saving = true;
       renderBulkList();
       callServer('saveBulkAttendance', adminKey.get(), sentDate, sum.ids).then(function (result) {
@@ -1553,7 +1599,7 @@ var AttendanceView = (function () {
         if (!bulk) return;
         bulk.saving = false;
         if (err.message === RELOGIN_MESSAGE) { bulkFail(err); return; }
-        if (shouldQueue(err)) { queue(); return; }
+        if (shouldQueue(err) && !practiceOn) { queue(); return; }
         renderBulkList();
         showError(err.message, saveBulk);
       });
@@ -1593,7 +1639,7 @@ var AttendanceView = (function () {
 
   function renderSheet() {
     app().className = 'app';
-    var sundays = info.sundays;
+    var sundays = openSundays();
     var at = sundays.indexOf(date);
     var counts = countStatuses(members);
     var progress = progressText(counts);
@@ -1609,7 +1655,8 @@ var AttendanceView = (function () {
       '<select class="date-select" data-act="date" aria-label="날짜">' + options + '</select>' +
       '<button type="button" class="btn" data-act="next" aria-label="다음 주일"' + (at < 0 || at >= sundays.length - 1 ? ' disabled' : '') + '>▶</button>' +
       '</div>' +
-      '<section id="history" class="history">' + historyInner() + '</section>' +
+      (practiceOn ? '<p class="notice">' + esc(practiceNotice(info.practice)) + '</p>'
+        : '<section id="history" class="history">' + historyInner() + '</section>') +
       '<div class="hero"><h2 class="hero-title">오늘 온 친구를<br>눌러 주세요</h2>' +
       '<div class="progress-row"><span>지금까지 <b>' + progress.present + '명</b> 왔어요</span>' +
       '<span class="progress-num">' + progress.present + ' / ' + progress.total + '</span></div>' +
@@ -1624,7 +1671,8 @@ var AttendanceView = (function () {
     } else {
       html += '<p class="empty">이 날짜에 이 반 명단이 없어요.</p>';
     }
-    html += '<button type="button" class="btn btn-block add-friend" data-act="new-friend">+ 새 친구 추가</button>' +
+    // 새 친구 추가는 실제 명단이 바뀌므로 연습에서는 뺀다
+    html += (practiceOn ? '' : '<button type="button" class="btn btn-block add-friend" data-act="new-friend">+ 새 친구 추가</button>') +
       '<div class="savebar"><div class="savebar-inner">' +
       '<button type="button" class="btn btn-primary btn-block btn-save" data-act="save"' + (saving || !members.length ? ' disabled' : '') + '>' +
       (saving ? '저장 중…' : '저장하기') + '</button></div></div>';
@@ -1670,7 +1718,7 @@ var AttendanceView = (function () {
   // opt.noFetch: 저장해 둔 것만 보이기 (반 명단을 받는 동안 서버를 두 번 동시에 부르지 않게).
   function loadHistory(opt) {
     var o = opt || {};
-    if (!historyOpen() || !classKey || !date) return;
+    if (practiceOn || !historyOpen() || !classKey || !date) return;
     var key = sheetKey(classKey, date);
     var saved = readJson(HISTORY_CACHE_KEY);
     var entry = saved && saved.items ? saved.items[key] || null : null;
@@ -1712,6 +1760,7 @@ var AttendanceView = (function () {
   }
 
   function rememberSheet(cls, dateKey, data) {
+    if (practiceOn) return;
     store.set(SHEET_CACHE_KEY, JSON.stringify(cachePutSheet(readJson(SHEET_CACHE_KEY), sheetKey(cls, dateKey), data)));
   }
 
@@ -1730,7 +1779,7 @@ var AttendanceView = (function () {
     snapshot = [];
     var token = ++loadToken;
     var saved = readJson(SHEET_CACHE_KEY);
-    var cached = saved && saved.items ? saved.items[sheetKey(nextClass, nextDate)] : null;
+    var cached = !practiceOn && saved && saved.items ? saved.items[sheetKey(nextClass, nextDate)] : null;
     if (cached) {
       sheet = cached;
       members = withOutbox(nextClass, nextDate, copies(cached.members));
@@ -1814,7 +1863,7 @@ var AttendanceView = (function () {
         showSaved('인터넷이 안 돼서 휴대폰에 보관했어요. 연결되면 저절로 보내요');
       };
       hideError();
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) { queue(); return; }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false && !practiceOn) { queue(); return; }
       setSaving(true);
       callServer('saveClassSheet', adminKey.get(), sentClass, sentDate, entries).then(function (result) {
         setSaving(false);
@@ -1824,7 +1873,7 @@ var AttendanceView = (function () {
       }, function (err) {
         setSaving(false);
         if (handleRelogin(err)) return;
-        if (shouldQueue(err)) { queue(); return; }
+        if (shouldQueue(err) && !practiceOn) { queue(); return; }
         showError(err.message, save);
       });
     });
@@ -1876,13 +1925,16 @@ var AttendanceView = (function () {
     if (!target || target.disabled) return;
     var picked = target.getAttribute('data-class');
     if (picked) {
-      if (upcomingStart(info)) openPreview(picked); else openSheet(picked, info.defaultSunday);
+      if (viewOnly()) openPreview(picked); else openSheet(picked, practiceOn ? info.practice : info.defaultSunday);
       return;
     }
     var act = target.getAttribute('data-act');
-    var at = info && date ? info.sundays.indexOf(date) : -1;
+    var at = info && date ? openSundays().indexOf(date) : -1;
     if (act === 'retry' && retryAction) retryAction();
-    else if (act === 'bulk-open') openBulk(info.defaultSunday);
+    else if (act === 'practice-on') { practiceOn = true; renderClassPicker(); }
+    else if (act === 'practice-off') { practiceOn = false; renderClassPicker(); }
+    else if (act === 'practice-clear') clearPractice();
+    else if (act === 'bulk-open') openBulk(practiceOn ? info.practice : info.defaultSunday);
     else if (act === 'bulk-back') leave(renderClassPicker);
     else if (act === 'bulk-save') saveBulk();
     else if (act === 'bulk-class') {
@@ -2004,12 +2056,13 @@ var AttendanceView = (function () {
   }
 
   function renderPreview(result) {
+    lastPreview = result;
     app().className = 'app';
     var students = result.members.filter(function (m) { return m.구분 === '학생'; }).length;
     var html = '<div class="sheet-head"><h1 class="sheet-title">' + esc(result.반) +
       ' <span class="sheet-teacher">· ' + esc(result.담당교사) + '</span></h1>' +
       '<button type="button" class="btn btn-text" data-act="change-class">반 바꾸기</button></div>' +
-      '<p class="notice">' + esc(previewNotice(result.날짜)) + '</p>' +
+      '<p class="notice">' + esc(previewNotice(result.날짜)) + '</p>' + practiceStartHtml() +
       '<p class="counts">학생 ' + students + '명</p>';
     html += result.members.length ? '<ul class="student-list preview-list">' + result.members.map(function (m) {
       var tag = memberTag(m);
@@ -2037,6 +2090,7 @@ var AttendanceView = (function () {
   // 없으면 앱 정보와 지난번 반 명단을 동시에 부른다 (서버를 차례로 부르면 그만큼 오래 걸린다).
   function start() {
     bind();
+    practiceOn = false;
     var last = store.get(LAST_CLASS_KEY);
     var guess = localSunday(new Date());
     var cachedInfo = readJson(INFO_CACHE_KEY);
@@ -2048,9 +2102,14 @@ var AttendanceView = (function () {
       info = cachedInfo;
       route(null, guess, last);
       fresh.then(function (result) {
-        var picking = !!app().querySelector('[data-act="bulk-open"]');
+        var picking = !!app().querySelector('.class-grid');
+        var previewing = !!app().querySelector('.preview-list');
         var wasUpcoming = upcomingStart(info);
+        var hadPractice = info.practice || '';
         info = result;
+        if (practiceOn && !info.practice) practiceOn = false;
+        // 관리자로 바뀌는 등 연습 버튼이 새로 생기거나 없어지면 보던 명단을 다시 그린다
+        if (previewing && viewOnly() && hadPractice !== (info.practice || '') && lastPreview) { renderPreview(lastPreview); return; }
         // 저장해 둔 정보와 달리 학년도가 아직 시작 전이면(명단 교체 직후 등) 명단 보기로 다시 연다
         if (upcomingStart(result) && !wasUpcoming && !dirty()) { route(null, guess, last); return; }
         if (picking) renderClassPicker();

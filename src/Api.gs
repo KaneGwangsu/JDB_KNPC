@@ -25,6 +25,42 @@ function checkSunday_(dateKey) {
   if (problem) throw new Error(problem);
 }
 
+// ── 연습 입력 (2026-12-29 사용자 결정) ───────────────
+// 학년도 시작 전에 관리자만 이번 주일로 저장까지 해 본다. 명단은 시작주일 것을 쓴다.
+// 시작주일보다 앞 날짜라 출석률·연속 결석·예외 횟수·대시보드에는 들어가지 않는다(모두 시작주일부터 센다).
+
+// 연습할 수 있는 주일. 학년도가 이미 시작했으면 ''.
+function practiceSunday_() {
+  var start = readSettings_().시작주일;
+  var sunday = defaultSunday(todayKey_());
+  return isSundayKey(start) && start > sunday ? sunday : '';
+}
+
+// 입력할 날짜를 확인하고, 그날 쓸 명단의 날짜를 돌려준다 (연습이면 시작주일, 보통은 그날).
+function rosterDateFor_(token, dateKey) {
+  if (dateKey && isAdminToken_(token) && dateKey === practiceSunday_()) return readSettings_().시작주일;
+  checkSunday_(dateKey);
+  return dateKey;
+}
+
+// 연습으로 저장한 출석과 그때 생긴 예외인정 이력을 지운다. 학년도가 시작하면 쓸 수 없다.
+function clearPractice(token) {
+  requireAdmin_(token);
+  var removed = withLock_(function () {
+    var day = practiceSunday_();
+    if (!day) throw new Error('학년도가 시작돼서 연습 기록을 지울 수 없어요.');
+    var rows = readTable_('출석').filter(function (a) { return a.날짜 === day; });
+    var events = readTable_('변경이력').filter(function (e) {
+      return e.적용주일 === day && (e.종류 === '예외인정' || e.종류 === '예외취소');
+    });
+    if (rows.length) deleteRows_('출석', rows.map(function (r) { return r._row; }));
+    if (events.length) deleteRows_('변경이력', events.map(function (e) { return e._row; }));
+    return rows.length;
+  });
+  clearDashCache_();
+  return { removed: removed };
+}
+
 function rosterData_() {
   return { students: readTable_('학생'), history: readTable_('변경이력'), attendance: readTable_('출석') };
 }
@@ -40,6 +76,7 @@ function getAppInfo(token) {
     sundays: sundaysBetween(settings.시작주일, sunday),
     classes: sortedClasses_(),
     excluded: excludedWeeks_(),
+    practice: isAdminToken_(token) ? practiceSunday_() : '',
   };
 }
 
@@ -58,12 +95,12 @@ function getClassPreview(token, classKey) {
 function getClassSheet(token, classKey, dateKey) {
   requireMember_(token);
   var cls = findClass_(classKey);
-  checkSunday_(dateKey);
+  var rosterDate = rosterDateFor_(token, dateKey);
   var excludedRows = excludedWeeks_();
   var excluded = excludedRows.find(function (e) { return e.날짜 === dateKey; });
   var settings = readSettings_();
   var data = rosterData_();
-  var members = markLongAbsent(rosterAt(data, classKey, dateKey), data.attendance, excludedMap_(excludedRows),
+  var members = markLongAbsent(rosterAt(data, classKey, rosterDate, dateKey), data.attendance, excludedMap_(excludedRows),
     settings.시작주일, dateKey, settings.장기결석기준);
   // 예외인정한 줄은 화면에서 '결석+사유+예외'로 다루므로 상태를 결석으로 내려보낸다. 예외횟수는 이 날짜를 뺀 올해 횟수.
   var counts = exceptionCounts_(data.attendance, settings.시작주일, dateKey);
@@ -93,13 +130,13 @@ function saveClassSheet(token, classKey, dateKey, entries) {
   requireMember_(token);
   var result = withLock_(function () {
     findClass_(classKey);
-    checkSunday_(dateKey);
+    var rosterDate = rosterDateFor_(token, dateKey);
     var data = rosterData_();
     var savedAt = nowStamp_();
     var plan = planSave({
       dateKey: dateKey,
       classKey: classKey,
-      roster: addDisplayNames(rosterAt(data, classKey, dateKey)),
+      roster: addDisplayNames(rosterAt(data, classKey, rosterDate, dateKey)),
       exceptionCounts: exceptionCounts_(data.attendance, readSettings_().시작주일, dateKey),
       existing: data.attendance.filter(function (a) { return a.날짜 === dateKey; }),
       entries: entries || [],
@@ -148,18 +185,18 @@ function addNewFriend(token, classKey, dateKey, name, grade) {
 // ── 행정팀 전체 반 출석 체크 ─────────────────────────
 // 열람용·관리자 비밀번호가 있어야 쓴다. 미입력인 사람에게 출석만 더한다. 담임이 저장한 기록은 바꾸지 않는다(반 출석부 우선).
 
-function allRosters_(data, classes, dateKey) {
-  return classes.map(function (c) { return { cls: c, members: rosterAt(data, c.반, dateKey) }; });
+function allRosters_(data, classes, rosterDate, dateKey) {
+  return classes.map(function (c) { return { cls: c, members: rosterAt(data, c.반, rosterDate, dateKey) }; });
 }
 
 function getAllClassesSheet(token, dateKey) {
   if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
-  checkSunday_(dateKey);
+  var rosterDate = rosterDateFor_(token, dateKey);
   var excludedRows = excludedWeeks_();
   var excluded = excludedRows.find(function (e) { return e.날짜 === dateKey; });
   var settings = readSettings_();
   var data = rosterData_();
-  var classes = allRosters_(data, sortedClasses_(), dateKey).map(function (r) {
+  var classes = allRosters_(data, sortedClasses_(), rosterDate, dateKey).map(function (r) {
     var members = markLongAbsent(r.members, data.attendance, excludedMap_(excludedRows), settings.시작주일, dateKey, settings.장기결석기준);
     return {
       반: r.cls.반, 반이름: r.cls.반이름, 학년: r.cls.학년, 담당교사: r.cls.담당교사, 구분: r.cls.구분,
@@ -174,10 +211,10 @@ function getAllClassesSheet(token, dateKey) {
 function saveBulkAttendance(token, dateKey, ids) {
   if (!isViewerToken_(token)) throw new Error(RELOGIN_MESSAGE);
   var result = withLock_(function () {
-    checkSunday_(dateKey);
+    var rosterDate = rosterDateFor_(token, dateKey);
     var data = rosterData_();
     var classOf = {};
-    allRosters_(data, sortedClasses_(), dateKey).forEach(function (r) {
+    allRosters_(data, sortedClasses_(), rosterDate, dateKey).forEach(function (r) {
       r.members.forEach(function (m) {
         if (!classOf[m.학생ID]) classOf[m.학생ID] = { 반: r.cls.반, 이름: m.이름, 구분: m.구분 };
       });

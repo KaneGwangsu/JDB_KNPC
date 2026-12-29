@@ -256,11 +256,13 @@ function groupBy_(list, keyOf) {
 }
 
 // 반 C의 D일 명단 = D일에 C 소속으로 명단에 있는 사람 + D일 기록의 반이 C인 사람 (장기결석 표시는 markLongAbsent가 채운다)
-function rosterAt(data, classKey, dateKey) {
+// recordDate: 기록을 읽을 날짜. 보통은 dateKey와 같고, 연습 입력만 다르다(명단은 시작주일, 기록은 이번 주일).
+function rosterAt(data, classKey, dateKey, recordDate) {
+  var recDate = recordDate || dateKey;
   var eventsById = groupBy_(data.history, function (e) { return e.학생ID; });
   var recordById = {};
   data.attendance.forEach(function (a) {
-    if (a.날짜 === dateKey && a.반 === classKey) recordById[a.학생ID] = a;
+    if (a.날짜 === recDate && a.반 === classKey) recordById[a.학생ID] = a;
   });
   var members = [];
   var seen = {};
