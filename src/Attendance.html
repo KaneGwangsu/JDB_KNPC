@@ -132,6 +132,11 @@ function newFriendConfirm(name, classKey, dateKey) {
   return name + ' 학생을 ' + classKey + ' 명단에 넣을까요? (' + formatShortDate(dateKey) + ' 주일부터)';
 }
 
+// 새 친구를 넣을 수 있는 반: 학생 반 모두. 행정/찬양팀만 아니다(교사는 관리자가 넣는다).
+function canAddFriend(classInfo) {
+  return !!classInfo && classInfo.구분 !== '행정교사';
+}
+
 // 새로 받은 명단에 화면에서 눌러 둔 상태·사유를 학생ID로 덮어쓴다. 새 사람은 미입력 그대로 둔다.
 function mergeMembers(fresh, current) {
   var byId = {};
@@ -683,8 +688,7 @@ var AttendanceView = (function () {
     } else {
       html += '<p class="empty">이 날짜에 이 반 명단이 없어요.</p>';
     }
-    // 새 친구 추가는 실제 명단이 바뀌므로 연습에서는 뺀다
-    html += (practiceOn ? '' : '<button type="button" class="btn btn-block add-friend" data-act="new-friend">+ 새 친구 추가</button>') +
+    html += addFriendHtml() +
       '<div class="savebar"><div class="savebar-inner">' +
       '<button type="button" class="btn btn-primary btn-block btn-save" data-act="save"' + (saving || !members.length ? ' disabled' : '') + '>' +
       (saving ? '저장 중…' : '저장하기') + '</button></div></div>';
@@ -891,17 +895,29 @@ var AttendanceView = (function () {
     });
   }
 
+  function classInfoOf(key) {
+    return info.classes.find(function (c) { return c.반 === key; });
+  }
+
+  function addFriendHtml() {
+    return canAddFriend(classInfoOf(classKey))
+      ? '<button type="button" class="btn btn-block add-friend" data-act="new-friend">+ 새 친구 추가</button>' : '';
+  }
+
+  // 학년도 시작 전(명단 보기·연습)에는 시작주일부터 실제 명단에 들어간다.
   // 새 친구를 서버에 넣고 명단만 다시 받는다. 눌러 둔 출석은 그대로, 새 사람은 미입력으로 이어 붙인다.
   function addFriend() {
     if (saving) return;
     var sentClass = classKey;
     var sentDate = date;
-    var classInfo = info.classes.find(function (c) { return c.반 === sentClass; });
-    friendDialog(classInfo).then(function (picked) {
+    var preview = viewOnly();
+    var joinDate = upcomingStart(info) || sentDate;
+    var shown = preview && lastPreview ? lastPreview.members : members;
+    friendDialog(classInfoOf(sentClass)).then(function (picked) {
       if (!picked) return null;
-      return confirmDialog(newFriendConfirm(picked.name, sentClass, sentDate), '넣기', '돌아가기').then(function (ok) {
+      return confirmDialog(newFriendConfirm(picked.name, sentClass, joinDate) + (practiceOn ? ' 연습이 아니라 실제 명단에 들어가요.' : ''), '넣기', '돌아가기').then(function (ok) {
         if (!ok) return null;
-        var same = members.some(function (m) { return m.이름 === picked.name; });
+        var same = shown.some(function (m) { return m.이름 === picked.name; });
         if (!same) return picked;
         return confirmDialog('같은 이름이 있어요. 그래도 넣을까요?', '넣기', '돌아가기').then(function (again) {
           return again ? picked : null;
@@ -910,10 +926,17 @@ var AttendanceView = (function () {
     }).then(function (picked) {
       if (!picked) return;
       hideError();
-      return callServer('addNewFriend', adminKey.get(), sentClass, sentDate, picked.name, picked.grade).then(function () {
+      return callServer('addNewFriend', adminKey.get(), sentClass, joinDate, picked.name, picked.grade).then(function () {
+        if (preview) {
+          return callServer('getClassPreview', adminKey.get(), sentClass).then(function (result) {
+            if (sentClass === classKey && viewOnly()) renderPreview(result);
+            showSaved('명단에 넣었어요');
+            return null;
+          });
+        }
         return callServer('getClassSheet', adminKey.get(), sentClass, sentDate);
       }).then(function (result) {
-        if (sentClass !== classKey || sentDate !== date) return;
+        if (!result || sentClass !== classKey || sentDate !== date) return;
         var known = {};
         members.forEach(function (m) { known[m.학생ID] = true; });
         var added = result.members.filter(function (m) { return !known[m.학생ID]; });
@@ -1081,7 +1104,7 @@ var AttendanceView = (function () {
       return '<li class="student"><div class="student-row"><div class="student-name">' + esc(m.표시이름) +
         (tag ? '<span class="student-tag tag-teacher">' + esc(tag) + '</span>' : '') + '</div></div></li>';
     }).join('') + '</ul>' : '<p class="empty">아직 이 반에 학생이 없어요</p>';
-    app().innerHTML = html;
+    app().innerHTML = html + addFriendHtml();
     window.scrollTo(0, 0);
   }
 

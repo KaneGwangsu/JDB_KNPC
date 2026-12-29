@@ -373,7 +373,9 @@ function cleanName_(name) {
 function validateNewFriend(p) {
   if (!p.cls || p.cls.구분 !== '학생') return ['없는 반이에요. 반을 다시 골라 주세요.'];
   var errors = [];
-  var problem = validateSunday(p.dateKey, p.startSunday, p.today);
+  // 학년도 시작 전에는 아직 오지 않은 시작주일부터 넣을 수 있다 (명단 보기 화면에서 추가).
+  var isStart = isSundayKey(p.dateKey) && p.dateKey === p.startSunday;
+  var problem = isStart ? null : validateSunday(p.dateKey, p.startSunday, p.today);
   if (problem) errors.push(problem);
   var name = cleanName_(p.name);
   if (name.length < 1 || name.length > NAME_MAX) errors.push('이름을 1~20글자로 넣어 주세요');

@@ -215,3 +215,9 @@ test('upcomingStart: 출석 주일이 아직 없고 시작주일이 있으면 �
   assert.equal(V.upcomingStart({ sundays: [], 시작주일: '' }), '');
   assert.match(V.previewNotice('2027-01-03'), /^1월 3일 \(주일\)부터 출석을 입력할 수 있어요/);
 });
+test('canAddFriend: 학생 반은 모두, 행정/찬양팀만 빼고', () => {
+  assert.equal(V.canAddFriend({ 반: '새친구반', 구분: '학생' }), true);
+  assert.equal(V.canAddFriend({ 반: '2학년 성경고사반', 구분: '학생' }), true);
+  assert.equal(V.canAddFriend({ 반: '행정/찬양팀', 구분: '행정교사' }), false);
+  assert.equal(V.canAddFriend(undefined), false);
+});

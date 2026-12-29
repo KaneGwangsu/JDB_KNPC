@@ -92,8 +92,17 @@ test('연습 기록 지우기: 출석과 예외 이력만 지우고 명단은 �
   assert.deepEqual(plain(ctx.clearPractice(ctx.T.admin)), { removed: 0 });
 });
 
-test('연습 중에도 새 친구 추가는 막힌다 (실제 명단이 바뀌므로)', () => {
+test('시작 전에도 첫 화면 비밀번호만으로 새 친구를 넣는다: 시작주일부터 실제 명단에', () => {
   const ctx = fresh();
-  assert.throws(() => ctx.addNewFriend(ctx.T.admin, C, DAY, '새친구', ''));
-  assert.equal(ctx.readTable_('학생').length, 4);
+  assert.throws(() => ctx.addNewFriend(ctx.T.member, C, DAY, '새친구', ''), /학년도 시작/);
+  assert.throws(() => ctx.addNewFriend(ctx.T.member, C, '2027-01-10', '새친구', ''), /아직 오지 않은/);
+  assert.throws(() => ctx.addNewFriend(ctx.T.member, '행정/찬양팀', START, '새친구', ''), /없는 반/);
+  assert.throws(() => ctx.addNewFriend('', C, START, '새친구', ''), { message: '다시 로그인해 주세요' });
+  ctx.addNewFriend(ctx.T.member, C, START, '새친구', '');
+  const names = list => plain(list).members.map(m => m.이름);
+  const want = ['김담임', '가온', '나래', '새친구'];
+  assert.deepEqual(names(ctx.getClassPreview(ctx.T.member, C)), want);
+  assert.deepEqual(members(ctx).map(m => m.이름), want);
+  ctx.opts.today = '2027-01-03';
+  assert.deepEqual(names(ctx.getClassSheet(ctx.T.member, C, START)), want);
 });
